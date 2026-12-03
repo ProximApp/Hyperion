@@ -6,13 +6,14 @@ authlib==1.9.10
 bcrypt==5.0.0                       # password hashing
 boto3==1.44.9                      # S3 storage
 broadcaster==0.3.1                  # Working with websockets with multiple workers.
-calypsso-proximapp==2.9.0
+calypsso-proximapp==2.8.0
 email-validator==2.4.0
 Faker==40.63.0
 fastapi[standard]==0.165.0
 firebase-admin==7.8.0               # Firebase is used for push notification
 google-api-python-client==2.202.0
 google-auth-oauthlib==1.5.0
+grpcio==1.85.3                      # used by google api
 helloasso-python==1.0.8
 httpx2==2.16.2
 icalendar==7.3.2
@@ -26,13 +27,13 @@ pydantic-extra-types==2.11.1
 pydantic-settings==2.16.3
 pydantic==2.14.4
 pyjwt[crypto]==2.15.1               # generate and verify the JWT tokens, imported as `jwt`
-PyMuPDF==2.1                     # PDF processing, imported as `fitz`
+PyMuPDF==2.1                        # PDF processing
 pypdf==7.1.1
 python-multipart==0.0.34            # a form data parser, as oauth flow requires form-data parameters
 redis==5.3.1                        # arq requires redis<6
 requests==2.34.2
 sqlalchemy-utils == 0.42.1          # used to identify foreign keys when merging users
-SQLAlchemy[asyncio]==2.1.9         # [asyncio] allows greenlet to be installed on Apple M1 devices.
+SQLAlchemy[asyncio]==2.0.51         # [asyncio] allows greenlet to be installed on Apple M1 devices.
 unidecode==1.4.0
 uvicorn[standard]==0.54.0
 weasyprint==70.0                    # HTML to PDF converter

@@ -4,7 +4,7 @@ import zipfile
 # import uuid
 from datetime import UTC, date, datetime
 
-import fitz
+import pymupdf
 from anyio import Path
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -208,7 +208,7 @@ def scale_rect_to_fit(container, content_width, content_height):
     x1 = x0 + new_width
     y1 = y0 + new_height
 
-    return fitz.Rect(x0, y0, x1, y1)
+    return pymupdf.Rect(x0, y0, x1, y1)
 
 
 async def get_all_security_files_zip(
