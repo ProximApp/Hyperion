@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import uuid
 from pathlib import Path
 
@@ -78,7 +78,7 @@ async def init_objects() -> None:
         advertiser_id=association.id,
         title="Advert",
         content="Example of advert",
-        date=datetime.datetime.now(tz=datetime.UTC),
+        date=dt.datetime.now(tz=dt.UTC),
         post_to_feed=False,
         notification=True,
     )
@@ -144,7 +144,7 @@ async def test_delete_advert(client: TestClient) -> None:
         advertiser_id=association.id,
         title="Advert",
         content="Example of advert",
-        date=datetime.datetime.now(tz=datetime.UTC),
+        date=dt.datetime.now(tz=dt.UTC),
         post_to_feed=False,
         notification=True,
     )

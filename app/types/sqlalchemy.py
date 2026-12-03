@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import uuid
 from collections.abc import Callable
 from typing import Annotated
@@ -15,7 +15,7 @@ from app.types.exceptions import MissingTZInfoInDatetimeError
 SessionLocalType = Callable[[], AsyncSession]
 
 
-class TZDateTime(TypeDecorator[datetime.datetime]):
+class TZDateTime(TypeDecorator[dt.datetime]):
     """
     Custom SQLAlchemy type for storing timezone-aware timestamps as timezone-naive UTC timestamps.
     We use this custom type because sqlite doesn't support datetime with timezone
@@ -31,12 +31,12 @@ class TZDateTime(TypeDecorator[datetime.datetime]):
         if value is not None:
             if not value.tzinfo or value.tzinfo.utcoffset(value) is None:
                 raise MissingTZInfoInDatetimeError()
-            value = value.astimezone(datetime.UTC).replace(tzinfo=None)
+            value = value.astimezone(dt.UTC).replace(tzinfo=None)
         return value
 
     def process_result_value(self, value, dialect):
         if value is not None:
-            value = value.replace(tzinfo=datetime.UTC)
+            value = value.replace(tzinfo=dt.UTC)
         return value
 
 
@@ -51,8 +51,8 @@ class Base(MappedAsDataclass, DeclarativeBase):
 
     type_annotation_map = {
         bool: types.Boolean(),
-        datetime.date: types.Date(),
-        datetime.datetime: TZDateTime(),
+        dt.date: types.Date(),
+        dt.datetime: TZDateTime(),
         str: types.String(),
         uuid.UUID: types.Uuid(),
     }

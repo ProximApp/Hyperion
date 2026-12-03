@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import uuid
 from pathlib import Path
 
@@ -53,7 +53,7 @@ async def init_objects() -> None:
     paper = models_ph.Paper(
         id=uuid.uuid4(),
         name="OnlyPhans",
-        release_date=datetime.date(2023, 10, 21),
+        release_date=dt.date(2023, 10, 21),
     )
     await add_object_to_db(paper)
 
@@ -61,7 +61,7 @@ async def init_objects() -> None:
     paper2 = models_ph.Paper(
         id=uuid.uuid4(),
         name="OnlyPhans du futur",
-        release_date=datetime.date(2090, 10, 21),
+        release_date=dt.date(2090, 10, 21),
     )
     await add_object_to_db(paper2)
 
@@ -72,7 +72,7 @@ def test_create_paper(client: TestClient) -> None:
         json={
             "id": str(uuid.uuid4()),
             "name": "Onlyphans test",
-            "release_date": str(datetime.date(2024, 10, 21)),
+            "release_date": str(dt.date(2024, 10, 21)),
         },
         headers={"Authorization": f"Bearer {token_ph}"},
     )
@@ -137,7 +137,7 @@ def test_update_paper(client: TestClient) -> None:
         f"/ph/{paper.id}",
         json={
             "name": "OnlyPhans le 2",
-            "release_date": str(datetime.date(2024, 1, 22)),
+            "release_date": str(dt.date(2024, 1, 22)),
         },
         headers={"Authorization": f"Bearer {token_ph}"},
     )

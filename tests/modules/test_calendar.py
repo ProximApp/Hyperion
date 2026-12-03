@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import uuid
 from pathlib import Path
 
@@ -93,15 +93,14 @@ async def init_objects() -> None:
         name="Dojo",
         association_id=association.id,
         applicant_id=calendar_user_bde.id,
-        start=datetime.datetime.fromisoformat("2022-09-22T20:00:00Z"),
-        end=datetime.datetime.fromisoformat("2022-09-22T23:00:00Z"),
+        start=dt.datetime.fromisoformat("2022-09-22T20:00:00Z"),
+        end=dt.datetime.fromisoformat("2022-09-22T23:00:00Z"),
         all_day=False,
         location="Skylab",
         description="Apprendre à coder !",
         decision=Decision.pending,
         recurrence_rule=None,
-        ticket_url_opening=datetime.datetime.now(datetime.UTC)
-        + datetime.timedelta(days=6),
+        ticket_url_opening=dt.datetime.now(dt.UTC) + dt.timedelta(days=6),
         ticket_url="url",
         notification=False,
         ticket_event_id=None,
@@ -114,15 +113,14 @@ async def init_objects() -> None:
         name="Dojo",
         association_id=association.id,
         applicant_id=calendar_user_bde.id,
-        start=datetime.datetime.fromisoformat("2022-09-22T20:00:00Z"),
-        end=datetime.datetime.fromisoformat("2022-09-22T23:00:00Z"),
+        start=dt.datetime.fromisoformat("2022-09-22T20:00:00Z"),
+        end=dt.datetime.fromisoformat("2022-09-22T23:00:00Z"),
         all_day=False,
         location="Skylab",
         description="Apprendre à coder !",
         decision=Decision.approved,
         recurrence_rule=None,
-        ticket_url_opening=datetime.datetime.now(datetime.UTC)
-        - datetime.timedelta(days=6),
+        ticket_url_opening=dt.datetime.now(dt.UTC) - dt.timedelta(days=6),
         ticket_url="url",
         notification=False,
         ticket_event_id=None,
@@ -135,8 +133,8 @@ async def init_objects() -> None:
         name="Dojo",
         association_id=association.id,
         applicant_id=calendar_user_simple.id,
-        start=datetime.datetime.fromisoformat("2022-09-22T20:00:00Z"),
-        end=datetime.datetime.fromisoformat("2022-09-22T23:00:00Z"),
+        start=dt.datetime.fromisoformat("2022-09-22T20:00:00Z"),
+        end=dt.datetime.fromisoformat("2022-09-22T23:00:00Z"),
         all_day=False,
         location="Skylab",
         description="Apprendre à coder !",
@@ -165,7 +163,7 @@ async def init_objects() -> None:
     structure = models_mypayment.Structure(
         id=uuid.uuid4(),
         name="Test Structure",
-        creation=datetime.datetime.now(datetime.UTC),
+        creation=dt.datetime.now(dt.UTC),
         association_membership_id=None,
         manager_user_id=calendar_user_admin.id,
         short_id="ABC",
@@ -190,7 +188,7 @@ async def init_objects() -> None:
         name="Test Store",
         structure_id=structure.id,
         wallet_id=store_wallet.id,
-        creation=datetime.datetime.now(datetime.UTC),
+        creation=dt.datetime.now(dt.UTC),
         association_id=core_association.id,
     )
     await add_object_to_db(mypayment_store)
@@ -199,8 +197,8 @@ async def init_objects() -> None:
     ticket_event = models_tickets.TicketEvent(
         id=uuid.uuid4(),
         name="Ticket Event",
-        open_datetime=datetime.datetime.now(datetime.UTC),
-        close_datetime=datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=1),
+        open_datetime=dt.datetime.now(dt.UTC),
+        close_datetime=dt.datetime.now(dt.UTC) + dt.timedelta(days=1),
         quota=100,
         disabled=False,
         store_id=mypayment_store.id,
