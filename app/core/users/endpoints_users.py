@@ -39,7 +39,10 @@ from app.dependencies import (
 )
 from app.types import standard_responses
 from app.types.content_type import ContentType
-from app.types.exceptions import UserWithEmailAlreadyExistError
+from app.types.exceptions import (
+    ObjectExpectedInDbNotFoundError,
+    UserWithEmailAlreadyExistError,
+)
 from app.types.module import CoreModule
 from app.types.s3_access import S3Access
 from app.types.upload import FILE_RESPONSE, UploadFile
@@ -578,12 +581,20 @@ async def activate_user(
         extra={"s3_filename": confirmed_user.id, "s3_subfolder": S3_USER_SUBFOLDER},
     )
 
+    # We fetch the user again to load its groups, including the membership created above
+    db_user = await cruds_users.get_user_by_id(db=db, user_id=confirmed_user.id)
+    if db_user is None:
+        raise ObjectExpectedInDbNotFoundError(
+            object_name="CoreUser",
+            object_id=confirmed_user.id,
+        )
+
     # We want to subscribe the user to all topics by default
-    topics = await get_user_notification_topics(user=confirmed_user, db=db)
+    topics = await get_user_notification_topics(user=db_user, db=db)
     for topic in topics:
         await notification_manager.subscribe_user_to_topic(
             topic_id=topic.id,
-            user_id=confirmed_user.id,
+            user_id=db_user.id,
             db=db,
         )
 

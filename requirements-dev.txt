@@ -1,6 +1,6 @@
 -r requirements.txt
 aiosqlite==0.22.1
-boto3-stubs[essential]==1.44.9
+boto3-stubs[essential]==1.44.23
 google-auth-stubs==0.3.0
 mypy[faster-cache]==2.4.0
 pytest-alembic==0.13.2
@@ -10,7 +10,7 @@ ty==0.0.84
 pytest-mock==3.17.0
 pytest==9.2.0
 ruff==0.17.6
-types-Authlib==1.9.6.20261122
+types-Authlib==1.9.10.20261123
 types-fpdf2==2.8.4.20260724
-types-psutil==7.2.2.20261122
+types-psutil==7.2.2.20261206
 types-requests==2.33.0.20261030
