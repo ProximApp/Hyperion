@@ -3,6 +3,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
+import jwt
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
@@ -169,6 +170,11 @@ def test_simple_token(client: TestClient):
     # Response data validation
     assert "access_token" in json
     assert json["token_type"] == "bearer"
+
+    # The token is only used to validate an authorization request, it should be short-lived
+    payload = jwt.decode(json["access_token"], options={"verify_signature": False})
+    assert payload["scopes"] == "auth"
+    assert payload["exp"] - payload["iat"] == 5 * 60
 
     # The given token should not allow to access API endpoints
     response = client.get(
@@ -598,10 +604,36 @@ def test_authorization_code_flow_with_invalid_auth_token(
         follow_redirects=False,
     )
     assert response.status_code == 302
-    assert response.next_request is not None
-    assert str(response.next_request.url).endswith(
-        "?error=Could%20not%20validate%20credentials&state=azerty",
+    query = parse_qs(urlparse(response.headers["Location"]).query)
+    assert query["error"] == ["access_denied"]
+    assert query["error_description"] == ["Could not validate credentials"]
+    assert query["state"] == ["azerty"]
+
+
+def test_authorization_code_flow_with_token_without_auth_scope(
+    client: TestClient,
+) -> None:
+    # An API access token should not allow to validate an authorization request
+    data = {
+        "client_id": "AppAuthClientWithClientSecret",
+        "client_secret": "secret",
+        "redirect_uri": "http://127.0.0.1:8000/docs",
+        "response_type": "code",
+        "scope": "API openid",
+        "state": "azerty",
+        "auth_access_token": access_token,
+    }
+    response = client.post(
+        "/auth/authorization-flow/authorize-validation",
+        data=data,
+        follow_redirects=False,
     )
+    assert response.status_code == 302
+    url = urlparse(response.headers["Location"])
+    assert f"{url.scheme}://{url.netloc}{url.path}" == "http://127.0.0.1:8000/docs"
+    query = parse_qs(url.query)
+    assert query["error"] == ["access_denied"]
+    assert query["state"] == ["azerty"]
 
 
 # Valid user response

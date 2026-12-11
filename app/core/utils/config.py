@@ -353,6 +353,9 @@ class Settings(BaseSettings):
     USER_ACTIVATION_TOKEN_EXPIRE_HOURS: int = 24
     PASSWORD_RESET_TOKEN_EXPIRE_HOURS: int = 12
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    # The *auth* scoped token returned by `/auth/simple_token` is only used to validate an authorization request,
+    # which happens right after its creation
+    AUTH_ACCESS_TOKEN_EXPIRE_MINUTES: int = 5
     REFRESH_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 14  # 14 days
     AUTHORIZATION_CODE_EXPIRE_MINUTES: int = 7
     MYPAYMENT_MANAGER_TRANSFER_TOKEN_EXPIRES_MINUTES: int = 20
