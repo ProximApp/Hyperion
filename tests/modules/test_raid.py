@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import shutil
 import uuid
 from unittest.mock import Mock
@@ -99,7 +99,7 @@ async def init_objects() -> None:
     document = models_raid.Document(
         id="some_document_id",
         name="test.pdf",
-        uploaded_at=datetime.datetime.now(tz=datetime.UTC),
+        uploaded_at=dt.datetime.now(tz=dt.UTC),
         validation=DocumentValidation.pending,
         type=DocumentType.idCard,
     )
@@ -108,7 +108,7 @@ async def init_objects() -> None:
     validated_document = models_raid.Document(
         id="6e9736ab-5ceb-42a8-a252-e8c66696f7b1",
         name="validated.pdf",
-        uploaded_at=datetime.datetime.now(tz=datetime.UTC),
+        uploaded_at=dt.datetime.now(tz=dt.UTC),
         validation=DocumentValidation.accepted,
         type=DocumentType.idCard,
     )
@@ -120,7 +120,7 @@ async def init_objects() -> None:
         id=simple_user.id,
         firstname="TestFirstname",
         name="TestName",
-        birthday=datetime.date(2001, 1, 1),
+        birthday=dt.date(2001, 1, 1),
         phone="0606060606",
         email="test@email.fr",
         t_shirt_size=Size.M,
@@ -141,7 +141,7 @@ async def init_objects() -> None:
         id=simple_user_without_team.id,
         firstname="NoTeam",
         name="NoTeam",
-        birthday=datetime.date(2001, 1, 1),
+        birthday=dt.date(2001, 1, 1),
         phone="0606060606",
         email="test@no_team.fr",
     )
@@ -152,7 +152,7 @@ async def init_objects() -> None:
         firstname="Validated",
         name="Captain",
         address="123 rue de la rue",
-        birthday=datetime.date(2001, 1, 1),
+        birthday=dt.date(2001, 1, 1),
         phone="0606060606",
         email="test@validated.fr",
         t_shirt_size=Size.M,
@@ -174,7 +174,7 @@ async def init_objects() -> None:
         firstname="Validated",
         name="Second",
         address="123 rue de la rue",
-        birthday=datetime.date(2001, 1, 1),
+        birthday=dt.date(2001, 1, 1),
         phone="0606060606",
         email="test2@validated.fr",
         t_shirt_size=Size.M,
@@ -658,7 +658,7 @@ def mock_team():
             spec=RaidParticipant,
             name="Doe",
             firstname="John",
-            birthday=datetime.datetime(1990, 1, 1, tzinfo=datetime.UTC),
+            birthday=dt.datetime(1990, 1, 1, tzinfo=dt.UTC),
             phone="0606060606",
             email="test@email.fr",
             id=str(uuid.uuid4()),
@@ -698,7 +698,7 @@ def mock_participant():
         spec=RaidParticipant,
         name="Doe",
         firstname="John",
-        birthday=datetime.datetime(1990, 1, 1, tzinfo=datetime.UTC),
+        birthday=dt.datetime(1990, 1, 1, tzinfo=dt.UTC),
         phone="0606060606",
         email="test@email.fr",
         id=str(uuid.uuid4()),
@@ -979,7 +979,7 @@ def test_calculate_raid_payment_price_only(participant_kwargs, expected_price):
         id=str(uuid.uuid4()),
         name="Name",
         firstname="Firstname",
-        birthday=datetime.date(2000, 1, 1),
+        birthday=dt.date(2000, 1, 1),
         phone="0123456789",
         email="name@example.com",
         payment=participant_kwargs["payment"],

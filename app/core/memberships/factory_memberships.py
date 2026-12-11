@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import random
 from uuid import uuid4
 
@@ -50,17 +50,17 @@ class CoreMembershipsFactory(Factory):
                         id=uuid4(),
                         user_id=user_id,
                         association_membership_id=cls.memberships_ids[i],
-                        start_date=datetime.datetime(
+                        start_date=dt.datetime(
                             random.randint(2020, 2023),  # noqa: S311
                             random.randint(1, 12),  # noqa: S311
                             random.randint(1, 28),  # noqa: S311
-                            tzinfo=datetime.UTC,
+                            tzinfo=dt.UTC,
                         ),
-                        end_date=datetime.datetime(
+                        end_date=dt.datetime(
                             random.randint(2025, 2027),  # noqa: S311
                             random.randint(1, 12),  # noqa: S311
                             random.randint(1, 28),  # noqa: S311
-                            tzinfo=datetime.UTC,
+                            tzinfo=dt.UTC,
                         ),
                     ),
                 )

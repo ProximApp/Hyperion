@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import uuid
 from datetime import timedelta
 
@@ -115,8 +115,8 @@ async def init_objects() -> None:
         id=str(uuid.uuid4()),
         borrower_id=loan_user_simple.id,
         loaner_id=loaner.id,
-        start=datetime.date(year=2023, month=3, day=29),
-        end=datetime.date(year=2023, month=4, day=26),
+        start=dt.date(year=2023, month=3, day=29),
+        end=dt.date(year=2023, month=4, day=26),
         caution="Carte etudiante",
         returned=False,
         notes=None,

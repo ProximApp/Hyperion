@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import uuid
 
 import pytest_asyncio
@@ -108,9 +108,9 @@ async def init_objects() -> None:
     booking = models_booking.Booking(
         id=booking_id,
         reason="HH",
-        start=datetime.datetime.fromisoformat("2023-09-22T20:00:00Z"),
-        end=datetime.datetime.fromisoformat("2023-09-22T23:00:00Z"),
-        creation=datetime.datetime.fromisoformat("2023-09-10T10:00:00Z"),
+        start=dt.datetime.fromisoformat("2023-09-22T20:00:00Z"),
+        end=dt.datetime.fromisoformat("2023-09-22T23:00:00Z"),
+        creation=dt.datetime.fromisoformat("2023-09-10T10:00:00Z"),
         room_id=room.id,
         key=True,
         decision=Decision.approved,
@@ -125,9 +125,9 @@ async def init_objects() -> None:
     booking_to_delete = models_booking.Booking(
         id=str(uuid.uuid4()),
         reason="Test",
-        start=datetime.datetime.fromisoformat("2023-09-22T20:00:00Z"),
-        end=datetime.datetime.fromisoformat("2023-09-22T23:00:00Z"),
-        creation=datetime.datetime.fromisoformat("2023-09-10T10:00:00Z"),
+        start=dt.datetime.fromisoformat("2023-09-22T20:00:00Z"),
+        end=dt.datetime.fromisoformat("2023-09-22T23:00:00Z"),
+        creation=dt.datetime.fromisoformat("2023-09-10T10:00:00Z"),
         room_id=room.id,
         key=True,
         decision=Decision.pending,
