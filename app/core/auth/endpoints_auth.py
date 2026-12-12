@@ -41,6 +41,7 @@ from app.dependencies import (
 from app.types.exceptions import AuthHTTPException
 from app.types.module import CoreModule
 from app.types.scopes_type import ScopeType
+from app.utils.auth import auth_utils
 from app.utils.auth.providers import BaseAuthClient
 from app.utils.tools import has_user_permission
 
@@ -61,7 +62,6 @@ hyperion_security_logger = logging.getLogger("hyperion.security")
 # WARNING: if new flow are added, openid_config should be updated accordingly
 
 
-# TODO: maybe remove
 @router.post(
     "/auth/simple_token",
     response_model=schemas_auth.AccessToken,
@@ -71,6 +71,7 @@ async def login_for_access_token(
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
+    request_id: str = Depends(get_request_id),
 ):
     """
     Ask for a JWT access token using oauth password flow.
@@ -79,8 +80,16 @@ async def login_for_access_token(
 
     Note: the request body needs to use **form-data** and not json.
     """
-    user = await authenticate_user(db, form_data.username, form_data.password)
+    email = form_data.username
+    user = await authenticate_user(db, email, form_data.password)
     if not user:
+        hyperion_access_logger.warning(
+            "Simple_token: Invalid user email or password",
+            extra={
+                "email": email,
+                "request_id": request_id,
+            },
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect login or password",
@@ -89,8 +98,40 @@ async def login_for_access_token(
     # We put the user id in the subject field of the token.
     # The subject `sub` is a JWT registered claim name, see https://datatracker.ietf.org/doc/html/rfc7519#section-4.1
     data = schemas_auth.TokenData(sub=user.id, scopes=ScopeType.auth)
-    access_token = create_access_token(settings=settings, data=data)
-    return {"access_token": access_token, "token_type": "bearer"}
+    access_token = create_access_token(
+        settings=settings,
+        data=data,
+        expires_delta=timedelta(minutes=settings.AUTH_ACCESS_TOKEN_EXPIRE_MINUTES),
+    )
+    return schemas_auth.AccessToken(
+        access_token=access_token,
+        token_type="bearer",  # noqa: S106
+    )
+
+
+def build_authorization_error_redirect_url(
+    redirect_uri: str,
+    error: str,
+    state: str | None,
+    error_description: str | None = None,
+) -> str:
+    """
+    Build the url to redirect the user to when the authorization request is invalid.
+    The error parameters are added to the `redirect_uri` query, keeping its existing parameters.
+
+    See https://www.rfc-editor.org/rfc/rfc6749.html#section-4.1.2.1
+    """
+    params = {"error": error}
+    if error_description is not None:
+        params["error_description"] = error_description
+    if state:
+        params["state"] = state
+
+    parsed_uri = urllib.parse.urlsplit(redirect_uri)
+    query = urllib.parse.parse_qsl(parsed_uri.query) + list(params.items())
+    return urllib.parse.urlunsplit(
+        parsed_uri._replace(query=urllib.parse.urlencode(query)),
+    )
 
 
 # Authorization Code Grant #
@@ -221,8 +262,7 @@ async def authorize_validation(
 
 
     * parameters that allows to authenticate the user and know which scopes he grants access to.
-        * `email`
-        * `password`
+        * `auth_access_token`: a JWT granting the scope *auth*
 
     References:
      * https://www.rfc-editor.org/rfc/rfc6749.html#section-4.1.2
@@ -237,7 +277,6 @@ async def authorize_validation(
     invalid redirection URI.
     """
 
-    # Note: we may want to use a JWT here instead or email/password in order to be able to check if the user is already logged in.
     # Note: we may want to add a window to let the user choose which scopes they grant access to.
 
     hyperion_access_logger.info(
@@ -319,26 +358,69 @@ async def authorize_validation(
                 "request_id": request_id,
             },
         )
-        url = redirect_uri + "?error=" + "unsupported_response_type"
-        if authorizereq.state:
-            url += "&state=" + authorizereq.state
-        return RedirectResponse(url, status_code=status.HTTP_302_FOUND)
+        return RedirectResponse(
+            build_authorization_error_redirect_url(
+                redirect_uri=redirect_uri,
+                error="unsupported_response_type",
+                state=authorizereq.state,
+            ),
+            status_code=status.HTTP_302_FOUND,
+        )
 
-    # TODO: Currently if the user enters the wrong credentials in the form, they won't be redirected to the login page again but the OAuth process will fail.
-    user = await authenticate_user(db, authorizereq.email, authorizereq.password)
-    if not user:
+    # We check the validity of the jwt token
+    # The token should have the scope *auth* in order to be able to use this endpoint
+    try:
+        token_data = auth_utils.get_token_data(
+            settings=settings,
+            token=authorizereq.auth_access_token,
+            request_id=request_id,
+        )
+        user_id = auth_utils.get_user_id_from_token_with_scopes(
+            scopes=[[ScopeType.auth]],
+            token_data=token_data,
+        )
+    except HTTPException as e:
+        # OAuth specifications requires to redirect to the `redirect_uri` with an error parameter if the request is invalid
+        # instead of returning a 4xx error code
         hyperion_access_logger.warning(
-            "Authorize-validation: Invalid user email or password",
+            "Authorize-validation: Invalid auth_access_token",
             extra={
                 "client_id": authorizereq.client_id,
-                "email": authorizereq.email,
+                "status_code": e.status_code,
+                "detail": e.detail,
                 "request_id": request_id,
             },
         )
         return RedirectResponse(
-            settings.CLIENT_URL
-            + calypsso.get_login_relative_url(
-                **authorizereq.model_dump(exclude={"email", "password"}),
+            build_authorization_error_redirect_url(
+                redirect_uri=redirect_uri,
+                error="access_denied",
+                error_description=e.detail,
+                state=authorizereq.state,
+            ),
+            status_code=status.HTTP_302_FOUND,
+        )
+
+    user = await cruds_users.get_user_by_id(
+        db=db,
+        user_id=user_id,
+    )
+    if user is None:
+        # The user may have been deleted after the token was issued
+        hyperion_access_logger.warning(
+            "Authorize-validation: User from auth_access_token not found",
+            extra={
+                "client_id": authorizereq.client_id,
+                "user_id": user_id,
+                "request_id": request_id,
+            },
+        )
+        return RedirectResponse(
+            build_authorization_error_redirect_url(
+                redirect_uri=redirect_uri,
+                error="access_denied",
+                error_description="User not found",
+                state=authorizereq.state,
             ),
             status_code=status.HTTP_302_FOUND,
         )
@@ -356,7 +438,7 @@ async def authorize_validation(
                 "Authorize-validation: user is not member of an allowed group",
                 extra={
                     "client_id": authorizereq.client_id,
-                    "email": authorizereq.email,
+                    "user_id": user.id,
                     "request_id": request_id,
                 },
             )
