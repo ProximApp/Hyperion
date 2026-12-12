@@ -120,8 +120,9 @@ def auth_token(
         },
     )
     assert response.status_code == 200
-    json = response.json()
-    return json["access_token"]
+    access_token = response.json()["access_token"]
+    assert isinstance(access_token, str)
+    return access_token
 
 
 @pytest.fixture(scope="module")
@@ -136,8 +137,9 @@ def auth_token_of_an_allowed_group(
         },
     )
     assert response.status_code == 200
-    json = response.json()
-    return json["access_token"]
+    access_token = response.json()["access_token"]
+    assert isinstance(access_token, str)
+    return access_token
 
 
 @pytest.fixture(scope="module")
@@ -152,8 +154,9 @@ def auth_token_of_an_external(
         },
     )
     assert response.status_code == 200
-    json = response.json()
-    return json["access_token"]
+    access_token = response.json()["access_token"]
+    assert isinstance(access_token, str)
+    return access_token
 
 
 def test_simple_token(client: TestClient):
