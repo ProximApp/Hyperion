@@ -339,7 +339,6 @@ async def authorize_validation(
             settings.CLIENT_URL
             + calypsso.get_login_relative_url(
                 **authorizereq.model_dump(exclude={"email", "password"}),
-                credentials_error=True,
             ),
             status_code=status.HTTP_302_FOUND,
         )

@@ -486,7 +486,7 @@ def test_authorization_code_flow_with_invalid_user_credentials(
     assert response.status_code == 302
     assert response.next_request is not None
     assert str(response.next_request.url).endswith(
-        "calypsso/login/?client_id=AppAuthClientWithClientSecret&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A8000%2Fdocs&scope=API+openid&state=azerty&credentials_error=True",
+        "calypsso/login/?client_id=AppAuthClientWithClientSecret&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A8000%2Fdocs&scope=API+openid&state=azerty",
     )
 
 

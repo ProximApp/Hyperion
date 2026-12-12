@@ -1,8 +1,8 @@
+from dataclasses import dataclass
 from io import BytesIO
 from uuid import UUID
 
 import xlsxwriter
-from pydantic import BaseModel
 from xlsxwriter import format as xlsxwriter_format
 
 from app.core.users import models_users
@@ -13,13 +13,15 @@ FormatStructure = dict[str, dict[str, xlsxwriter_format.Format]]
 SheetData = list[list[str | int]]
 
 
-class VariantInfo(BaseModel):
+@dataclass
+class VariantInfo:
     variant: models_cdr.ProductVariant
     qty_col: int
     valid_col: int | None
 
 
-class ProductDetail(BaseModel):
+@dataclass
+class ProductDetail:
     product: models_cdr.CdrProduct
     variants_info: list[VariantInfo]
     fields: list[models_cdr.CustomDataField]
