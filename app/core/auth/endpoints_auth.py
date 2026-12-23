@@ -41,6 +41,7 @@ from app.dependencies import (
 from app.types.exceptions import AuthHTTPException
 from app.types.module import CoreModule
 from app.types.scopes_type import ScopeType
+from app.utils import validators
 from app.utils.auth import auth_utils
 from app.utils.auth.providers import BaseAuthClient
 from app.utils.tools import has_user_permission
@@ -80,7 +81,8 @@ async def login_for_access_token(
 
     Note: the request body needs to use **form-data** and not json.
     """
-    email = form_data.username
+    # Emails are stored lowercased, we normalize the provided one to make the login case-insensitive
+    email = validators.email_normalizer(form_data.username)
     user = await authenticate_user(db, email, form_data.password)
     if not user:
         hyperion_access_logger.warning(

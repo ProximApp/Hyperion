@@ -193,6 +193,17 @@ def test_simple_token(client: TestClient):
     )
 
 
+def test_simple_token_with_non_normalized_email(client: TestClient):
+    response = client.post(
+        "/auth/simple_token",
+        data={
+            "username": " Email@MyECL.fr ",
+            "password": "azerty",
+        },
+    )
+    assert response.status_code == 200
+
+
 def test_simple_token_with_invalid_password(client: TestClient):
     response = client.post(
         "/auth/simple_token",
