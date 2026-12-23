@@ -1560,6 +1560,21 @@ def test_create_purchase_wrong_id(client: TestClient):
     assert response.status_code == 404
 
 
+
+
+def test_cdr_websocket_seller(client: TestClient):
+    with client.websocket_connect("/cdr/users/ws") as websocket:
+        websocket.send_json({"token": token_bde})
+        assert websocket.receive_json()["data"]["status"] == "connected"
+
+
+def test_cdr_websocket_simple_user(client: TestClient):
+    # The websocket broadcasts users personal data, it must not be accessible to simple users
+    with client.websocket_connect("/cdr/users/ws") as websocket:
+        websocket.send_json({"token": token_user})
+        assert websocket.receive_json()["data"]["status"] == "invalid_token"
+
+
 def test_create_purchase_other_user(client: TestClient):
     response = client.post(
         f"/cdr/users/{user_admin.id}/purchases/{uuid.uuid4()}/",

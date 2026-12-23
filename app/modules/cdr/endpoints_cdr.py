@@ -3617,6 +3617,23 @@ async def delete_customdata(
     )
 
 
+async def is_user_allowed_to_use_cdr_websocket(
+    user: models_users.CoreUser,
+    db: AsyncSession,
+) -> bool:
+    """
+    The CDR websocket broadcasts users' personal data.
+    Only CDR managers and members of a seller group are allowed to listen to it.
+    """
+    if await has_user_permission(user, CdrPermissions.manage_cdr, db):
+        return True
+    sellers = await cruds_cdr.get_sellers_by_group_ids(
+        db=db,
+        group_ids=user.group_ids,
+    )
+    return len(sellers) > 0
+
+
 @module.router.websocket("/cdr/users/ws")
 async def websocket_endpoint(
     websocket: WebSocket,
@@ -3629,4 +3646,5 @@ async def websocket_endpoint(
         settings=settings,
         room=HyperionWebsocketsRoom.CDR,
         db=db,
+        is_user_allowed=is_user_allowed_to_use_cdr_websocket,
     )
