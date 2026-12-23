@@ -2937,6 +2937,12 @@ async def accept_request(
             detail="Debited user has not signed the latest TOS",
         )
 
+    if request_validation.tot <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Request total must be strictly positive",
+        )
+
     if debited_wallet.balance < request_validation.tot:
         raise HTTPException(
             status_code=400,
