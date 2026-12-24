@@ -96,14 +96,7 @@ async def login_for_access_token(
         )
     # We put the user id in the subject field of the token.
     # The subject `sub` is a JWT registered claim name, see https://datatracker.ietf.org/doc/html/rfc7519#section-4.1
-    data = schemas_auth.TokenData(
-        sub=user.id,
-        scopes=ScopeType.auth,
-        account_type=user.account_type,
-        group_ids=[group.id for group in user.groups],
-        super_admin=user.is_super_admin,
-        school_id=user.school_id,
-    )
+    data = schemas_auth.SimpleTokenData(sub=user.id, scopes=ScopeType.auth)
     access_token = create_access_token(
         settings=settings,
         data=data,
@@ -382,10 +375,10 @@ async def authorize_validation(
             token=authorizereq.auth_access_token,
             request_id=request_id,
         )
-        user_id = auth_utils.get_user_id_from_token_with_scopes(
+        user_id = auth_utils.get_token_with_scopes(
             scopes=[[ScopeType.auth]],
             token_data=token_data,
-        )
+        ).user_id
     except HTTPException as e:
         # OAuth specifications requires to redirect to the `redirect_uri` with an error parameter if the request is invalid
         # instead of returning a 4xx error code
