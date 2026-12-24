@@ -10,6 +10,7 @@ from typing import Any
 from uuid import UUID
 
 import uvicorn.logging
+from opentelemetry import trace
 from pydantic import BaseModel, ValidationError
 
 from app.core.utils.config import Settings
@@ -25,11 +26,27 @@ class RequestData(BaseModel):
     request_id: UUID
 
 
+class OpenTelemetryContextFilter(logging.Filter):
+    """Inject OpenTelemetry trace context into log records."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        span_context = trace.get_current_span().get_span_context()
+
+        if span_context.is_valid:
+            record.trace_id = f"{span_context.trace_id:032x}"
+            record.span_id = f"{span_context.span_id:016x}"
+        else:
+            record.trace_id = None
+            record.span_id = None
+
+        return True
+
+
 # Set of reserved attributes in a LogRecord.
 # These attributes are part of the standard LogRecord attributes and should not be considered as extra fields.
 _RESERVED_RECORD_ATTRS = frozenset(
     logging.LogRecord("", 0, "", 0, "", (), None).__dict__.keys(),
-) | {"message", "asctime"}
+) | {"message", "asctime", "trace_id", "span_id"}
 
 
 class ColoredConsoleFormatter(uvicorn.logging.DefaultFormatter):
@@ -65,6 +82,7 @@ class ColoredConsoleFormatter(uvicorn.logging.DefaultFormatter):
                 + self.ConsoleColors[logging.getLevelName(level)]
                 + "%(message)s"
                 + self.ConsoleColors.END
+                + " [trace_id=%(trace_id)s span_id=%(span_id)s]"
             )
             level_formatter = logging.Formatter(fmt, self.datefmt)
             self.formatters[level] = level_formatter
@@ -108,10 +126,15 @@ class ColoredConsoleFormatter(uvicorn.logging.DefaultFormatter):
 class JSONFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
-            "timestamp": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
+            "timestamp": datetime.fromtimestamp(
+                record.created,
+                tz=UTC,
+            ).isoformat(),
             "logger": record.name,
             "level": record.levelname,
             "message": record.getMessage(),
+            "trace_id": getattr(record, "trace_id", None),
+            "span_id": getattr(record, "span_id", None),
         }
 
         if record.exc_info:
@@ -483,6 +506,7 @@ class LogConfig:
 
             # queue_handler is the handler which adds all log records to the queue
             queue_handler = QueueHandler(log_queue)
+            queue_handler.addFilter(OpenTelemetryContextFilter())
 
             # The listener will watch the queue and let the previous handler process logs records in their own thread
             listener = QueueListener(
