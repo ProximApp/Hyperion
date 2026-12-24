@@ -101,6 +101,7 @@ async def read_permission(
 
 @router.post(
     "/permissions/",
+    response_model=schemas_permissions.CorePermission,
     status_code=201,
 )
 async def create_permission(
@@ -143,7 +144,10 @@ async def create_permission(
 
     if redis_client is not None:
         await redis_client.delete(CACHE_KEY_PREFIX + permission.permission_name)
-    return {"message": "Permission created successfully"}
+    return await cruds_permissions.get_permissions_by_permission_name(
+        db,
+        permission.permission_name,
+    )
 
 
 @router.delete(
