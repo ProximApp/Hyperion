@@ -1,11 +1,20 @@
 """File defining the functions called by the endpoints, making queries to the table using the models"""
 
+import json
+
+from redis.asyncio import Redis
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.groups.groups_type import AccountType
 from app.core.permissions import models_permissions, schemas_permissions
 from app.core.permissions.type_permissions import ModulePermissions
+from app.core.utils.config import Settings
+
+# Keep permissions in Redis for 1 hour
+PERMISSION_CACHE_TTL = 3600
+
+CACHE_KEY_PREFIX = "core:permissions:"
 
 
 async def get_permissions(
@@ -77,6 +86,45 @@ async def get_permissions_by_permission_name(
         groups=[permission.group_id for permission in result_group],
         account_types=[permission.account_type for permission in result_account_type],
     )
+
+
+async def get_cached_permission_requirements(
+    permission_name: ModulePermissions,
+    db: AsyncSession,
+    settings: Settings,
+    redis_client: Redis | None = None,
+) -> tuple[list[str], list[AccountType]]:
+    cache_key = CACHE_KEY_PREFIX + permission_name
+    if settings.ENABLE_REDIS_CACHE and redis_client is not None:
+        cached_data = await redis_client.get(cache_key)
+
+        if cached_data is not None:
+            # Decode the JSON payload from Redis
+            data = json.loads(cached_data)
+            groups = [str(s) for s in data["groups"]]
+            account_types = [AccountType(acc) for acc in data["account_types"]]
+            return (groups, account_types)
+
+    # Cache miss: fetch from PostgreSQL
+    perm_config = await get_permissions_by_permission_name(
+        db,
+        permission_name,
+    )
+
+    if settings.ENABLE_REDIS_CACHE and redis_client is not None:
+        # Save to Redis and set expiration
+        await redis_client.set(
+            cache_key,
+            json.dumps(
+                {
+                    "groups": perm_config.groups,
+                    "account_types": [acc.value for acc in perm_config.account_types],
+                },
+            ),
+            ex=PERMISSION_CACHE_TTL,
+        )
+
+    return perm_config.groups, perm_config.account_types
 
 
 async def get_group_permission_by_group_id_and_permission_name(

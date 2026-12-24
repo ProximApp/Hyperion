@@ -20,14 +20,9 @@ from PIL import Image
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.associations import cruds_associations, models_associations
 from app.core.core_endpoints import cruds_core, models_core
 from app.core.groups import cruds_groups
-from app.core.groups.groups_type import AccountType, GroupType
-from app.core.permissions import cruds_permissions
-from app.core.permissions.type_permissions import ModulePermissions
-from app.core.users import cruds_users, models_users, schemas_users
-from app.core.users.models_users import CoreUser
+from app.core.users import cruds_users, models_users
 from app.core.utils import security
 from app.types import core_data
 from app.types.content_type import ContentType, PillowImageFormat
@@ -54,57 +49,6 @@ uuid_regex = re.compile(
 )
 
 
-def is_user_external(
-    user: CoreUser,
-):
-    """
-    Users that are not members won't be able to use all features
-    """
-    return user.account_type == AccountType.external
-
-
-def is_user_member_of_any_group(
-    user: models_users.CoreUser | schemas_users.CoreUser,
-    allowed_groups: list[str] | list[GroupType],
-) -> bool:
-    """
-    Check if the user is a member of the group.
-    """
-    return any(group_id in user.group_ids for group_id in allowed_groups)
-
-
-def is_user_member_of_an_association(
-    user: models_users.CoreUser,
-    association: models_associations.CoreAssociation,
-) -> bool:
-    """
-    Check if the user is a member of the association
-    """
-
-    return is_user_member_of_any_group(
-        user=user,
-        allowed_groups=[association.group_id],
-    )
-
-
-async def is_user_member_of_an_association_id(
-    user: models_users.CoreUser,
-    association_id: UUID,
-    db: AsyncSession,
-) -> bool:
-    """
-    Check if the user is a member of the association
-    """
-
-    association = await cruds_associations.get_association_by_id(
-        db=db,
-        association_id=association_id,
-    )
-    if association is None:
-        return False
-    return is_user_member_of_an_association(user=user, association=association)
-
-
 async def is_group_id_valid(group_id: str, db: AsyncSession) -> bool:
     """
     Test if the provided group_id is a valid group.
@@ -121,29 +65,6 @@ async def is_user_id_valid(user_id: str, db: AsyncSession) -> bool:
     Test if the provided user_id is a valid user.
     """
     return await cruds_users.get_user_by_id(db=db, user_id=user_id) is not None
-
-
-async def has_user_permission(
-    user: models_users.CoreUser | schemas_users.CoreUser,
-    permission_name: ModulePermissions,
-    db: AsyncSession,
-) -> bool:
-    """
-    Check if the user has the permission to perform the action.
-    """
-    if GroupType.admin in [group.id for group in user.groups]:
-        return True
-    permissions = await cruds_permissions.get_permissions_by_permission_name(
-        permission_name=permission_name,
-        db=db,
-    )
-    return (
-        is_user_member_of_any_group(
-            user,
-            permissions.groups,
-        )
-        or user.account_type in permissions.account_types
-    )
 
 
 async def ensure_file_properties(
@@ -744,6 +665,7 @@ async def create_and_send_email_migration(
      - you should check the email address format
      - you can choose if the user should become an external or a member user after the email change
     """
+
     confirmation_token = security.generate_token()
 
     migration_object = models_users.CoreUserEmailMigrationCode(

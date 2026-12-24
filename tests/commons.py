@@ -26,6 +26,7 @@ from app.core.utils import security
 from app.core.utils.config import Settings
 from app.types import core_data
 from app.types.scheduler import OfflineScheduler
+from app.types.scopes_type import ScopeType
 from app.types.sqlalchemy import Base, SessionLocalType
 from app.utils.communication.notifications import NotificationManager
 from app.utils.state import (
@@ -306,7 +307,14 @@ def create_api_access_token(
     Create a JWT access token for the `user` with the scope `API`
     """
 
-    access_token_data = schemas_auth.TokenData(sub=user.id, scopes="API")
+    access_token_data = schemas_auth.TokenData(
+        sub=user.id,
+        scopes=ScopeType.API,
+        account_type=user.account_type,
+        group_ids=[group.id for group in user.groups],
+        super_admin=user.is_super_admin,
+        school_id=user.school_id,
+    )
     return security.create_access_token(
         data=access_token_data,
         settings=override_get_settings(),

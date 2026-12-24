@@ -2,7 +2,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.modules.flappybird import models_flappybird
+from app.modules.flappybird import models_flappybird, schemas_flappybird
 
 
 async def get_flappybird_score_leaderboard(
@@ -48,12 +48,18 @@ async def get_flappybird_score_position(
 
 async def create_flappybird_best_score(
     db: AsyncSession,
-    flappybird_best_score: models_flappybird.FlappyBirdBestScore,
-) -> models_flappybird.FlappyBirdBestScore:
+    flappybird_best_score: schemas_flappybird.FlappyBirdScoreInDB,
+) -> None:
     """Add a FlappyBirdBestScore in database"""
-    db.add(flappybird_best_score)
+    db.add(
+        models_flappybird.FlappyBirdBestScore(
+            id=flappybird_best_score.id,
+            user_id=flappybird_best_score.user_id,
+            value=flappybird_best_score.value,
+            creation_time=flappybird_best_score.creation_time,
+        ),
+    )
     await db.flush()
-    return flappybird_best_score
 
 
 async def delete_flappybird_best_score(

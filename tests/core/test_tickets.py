@@ -1026,7 +1026,7 @@ def test_create_checkout_for_free_event(client: TestClient):
     )
     # TODO
     # assert response.json() == ""
-    assert response.status_code == 201
+    assert response.status_code == 201, response.text
     # Price of the event + price of the optionnal question
     assert response.json()["price"] == 0
 
@@ -1059,7 +1059,7 @@ async def test_ticket_request_change_over_for_non_existing_ticket(client: TestCl
             "email": "test@test.fr",
         },
     )
-    assert response.status_code == 404
+    assert response.status_code == 404, response.text
     assert response.json()["detail"] == "Ticket not found"
 
 
@@ -1074,7 +1074,7 @@ async def test_ticket_request_change_over_for_ticket_from_different_user(
             "email": "test@test.fr",
         },
     )
-    assert response.status_code == 403
+    assert response.status_code == 403, response.text
     assert response.json()["detail"] == "User is not the owner of the ticket"
 
 
@@ -1089,7 +1089,7 @@ async def test_ticket_request_change_over_for_ticket_for_non_existing_user_email
             "email": "non-existing@test.fr",
         },
     )
-    assert response.status_code == 204
+    assert response.status_code == 204, response.text
 
 
 async def test_ticket_request_change_over(
@@ -1123,7 +1123,7 @@ async def test_ticket_request_change_over(
             "email": seller_can_manage_event_user.email,
         },
     )
-    assert response.status_code == 204
+    assert response.status_code == 204, response.text
     generate_token_patch.assert_called()
 
     response = client.get(
@@ -1952,7 +1952,7 @@ def test_update_question_disable_with_answers(client: TestClient):
             "mypayment_transfer_redirect_url": "http://localhost:3000/payment_callback",
         },
     )
-    assert checkout_response.status_code == 400
+    assert checkout_response.status_code == 400, checkout_response.text
     assert (
         checkout_response.json()["detail"]
         == f"Question with id {global_event_optionnal_question_id} is disabled"

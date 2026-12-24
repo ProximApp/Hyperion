@@ -52,6 +52,15 @@ class CoreUser(CoreUserSimple):
     def group_ids(self) -> list[str]:
         return [group.id for group in self.groups]
 
+    @property
+    def full_name(self) -> str:
+        """
+        Return the full name of the user, including first name, name and nickname if it exists.
+        """
+        if bool(self.nickname):
+            return f"{self.firstname} {self.name} ({self.nickname})"
+        return f"{self.firstname} {self.name}"
+
 
 class CoreUserUpdate(BaseModel):
     """Schema for user update"""

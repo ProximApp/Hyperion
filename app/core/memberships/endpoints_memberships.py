@@ -4,6 +4,8 @@ from datetime import UTC, date, datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import is_user_token, is_user_token_admin
 from app.core.groups import cruds_groups, models_groups
 from app.core.groups.groups_type import GroupType
 from app.core.memberships import (
@@ -12,14 +14,11 @@ from app.core.memberships import (
 )
 from app.core.memberships.factory_memberships import CoreMembershipsFactory
 from app.core.memberships.utils_memberships import validate_user_new_membership
-from app.core.users import cruds_users, models_users, schemas_users
+from app.core.users import cruds_users, schemas_users
 from app.dependencies import (
     get_db,
-    is_user,
-    is_user_in,
 )
 from app.types.module import CoreModule
-from app.utils.tools import is_user_member_of_any_group
 
 router = APIRouter(tags=["Memberships"])
 
@@ -38,7 +37,7 @@ core_module = CoreModule(
 )
 async def read_associations_memberships(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Return all memberships from database as a list of dictionaries
@@ -59,7 +58,7 @@ async def read_association_membership(
     minimalEndDate: date = Query(None),
     maximalEndDate: date = Query(None),
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Return membership with the given ID.
@@ -76,9 +75,8 @@ async def read_association_membership(
     if db_association_membership is None:
         raise HTTPException(status_code=404, detail="Association Membership not found")
 
-    if (
-        db_association_membership.manager_group_id not in user.group_ids
-        and GroupType.admin not in user.group_ids
+    if not token.is_from_any_group(
+        [db_association_membership.manager_group_id, GroupType.admin],
     ):
         raise HTTPException(
             status_code=403,
@@ -103,7 +101,7 @@ async def read_association_membership(
 async def create_association_membership(
     membership: schemas_memberships.MembershipBase,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
 ):
     """
     Create a new membership.
@@ -148,7 +146,7 @@ async def update_association_membership(
     association_membership_id: uuid.UUID,
     membership: schemas_memberships.MembershipBase,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Update a membership.
@@ -163,14 +161,37 @@ async def update_association_membership(
     )
     if db_association_membership is None:
         raise HTTPException(status_code=404, detail="Association Membership not found")
+    if not token.is_from_any_group(
+        [
+            GroupType.admin,
+            db_association_membership.manager_group_id,
+        ],
+    ):
+        raise HTTPException(status_code=403, detail="Unauthorized")
+
+    if membership.manager_group_id != db_association_membership.manager_group_id:
+        group = await cruds_groups.get_group_by_id(db, membership.manager_group_id)
+        if group is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Manager group not found",
+            )
+
+    if membership.name != db_association_membership.name:
+        if await cruds_memberships.get_association_membership_by_name(
+            name=membership.name,
+            db=db,
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail=f"A membership with the name {membership.name} already exists",
+            )
 
     await cruds_memberships.update_association_membership(
         db=db,
         membership_id=association_membership_id,
         membership=membership,
     )
-
-    await db.flush()
 
 
 @router.delete(
@@ -180,7 +201,7 @@ async def update_association_membership(
 async def delete_association_membership(
     association_membership_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
 ):
     """
     Delete a membership.
@@ -222,7 +243,7 @@ async def delete_association_membership(
 async def read_user_memberships(
     user_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Return all memberships for a user.
@@ -230,14 +251,11 @@ async def read_user_memberships(
     # Check if the user is trying to access their own memberships or if they are an admin
     # If the user is not an admin or the user_id does not match the current user,
     # filter the query to get the managed memberships from user's groups.
-    if user_id != user.id and not is_user_member_of_any_group(
-        user,
-        [GroupType.admin],
-    ):
+    if user_id != token.user_id and not token.is_from_any_group([GroupType.admin]):
         return await cruds_memberships.get_user_memberships_by_user_id(
             db,
             user_id,
-            manager_restriction=[group.id for group in user.groups],
+            manager_restriction=token.group_ids,
         )
     return await cruds_memberships.get_user_memberships_by_user_id(
         db,
@@ -254,7 +272,7 @@ async def read_user_association_membership_history(
     user_id: str,
     association_membership_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Return all user memberships for a specific association membership for a user.
@@ -269,8 +287,7 @@ async def read_user_association_membership_history(
     if db_membership is None:
         raise HTTPException(status_code=404, detail="Association membership not found")
 
-    if not is_user_member_of_any_group(
-        user,
+    if not token.is_from_any_group(
         [GroupType.admin, db_membership.manager_group_id],
     ):
         raise HTTPException(status_code=403, detail="Unauthorized")
@@ -291,7 +308,7 @@ async def create_user_membership(
     user_id: str,
     user_membership: schemas_memberships.UserMembershipBase,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Create a new user membership.
@@ -310,8 +327,7 @@ async def create_user_membership(
             status_code=404,
             detail="Association membership not found",
         )
-    if not is_user_member_of_any_group(
-        user,
+    if not token.is_from_any_group(
         [
             GroupType.admin,
             db_association_membership.manager_group_id,
@@ -319,7 +335,7 @@ async def create_user_membership(
     ):
         raise HTTPException(status_code=403, detail="Unauthorized")
 
-    db_user = await cruds_users.get_user_by_id(db=db, user_id=user_id)
+    db_user = await cruds_users.get_user_by_id_schema(db=db, user_id=user_id)
     if db_user is None:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -361,7 +377,7 @@ async def add_batch_membership(
     association_membership_id: uuid.UUID,
     memberships_details: list[schemas_memberships.MembershipUserMappingEmail],
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Add a batch of user to a membership.
@@ -382,8 +398,7 @@ async def add_batch_membership(
             detail="Association membership not found",
         )
 
-    if not is_user_member_of_any_group(
-        user,
+    if not token.is_from_any_group(
         [
             GroupType.admin,
             db_association_membership.manager_group_id,
@@ -430,7 +445,7 @@ async def update_user_membership(
     membership_id: uuid.UUID,
     user_membership: schemas_memberships.UserMembershipEdit,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Update a user membership.
@@ -451,8 +466,7 @@ async def update_user_membership(
     if db_membership is None:
         raise ValueError
 
-    if not is_user_member_of_any_group(
-        user,
+    if not token.is_from_any_group(
         [GroupType.admin, db_membership.manager_group_id],
     ):
         raise HTTPException(status_code=403, detail="Unauthorized")
@@ -483,7 +497,7 @@ async def update_user_membership(
 async def delete_user_membership(
     membership_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Delete a user membership.
@@ -504,8 +518,7 @@ async def delete_user_membership(
     if db_membership is None:
         raise ValueError
 
-    if not is_user_member_of_any_group(
-        user,
+    if not token.is_from_any_group(
         [GroupType.admin, db_membership.manager_group_id],
     ):
         raise HTTPException(status_code=403, detail="Unauthorized")
@@ -524,7 +537,7 @@ async def synchronize_membership_with_group(
     membership_id: uuid.UUID,
     group_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
 ):
     """
     Synchronize a membership with a group.
