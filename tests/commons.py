@@ -26,6 +26,7 @@ from app.core.utils import security
 from app.core.utils.config import Settings
 from app.types import core_data
 from app.types.scheduler import OfflineScheduler
+from app.types.scopes_type import ScopeType
 from app.types.sqlalchemy import Base, SessionLocalType
 from app.utils.communication.notifications import NotificationManager
 from app.utils.state import (
@@ -308,7 +309,7 @@ def create_api_access_token(
 
     access_token_data = schemas_auth.TokenData(
         sub=user.id,
-        scopes="API",
+        scopes=ScopeType.API,
         account_type=user.account_type,
         group_ids=[group.id for group in user.groups],
         super_admin=user.is_super_admin,

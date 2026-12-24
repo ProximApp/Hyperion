@@ -2183,7 +2183,11 @@ async def create_signature(
 
     sellers_groups = [str(seller.group_id) for seller in sellers]
     if not (
-        token.is_from_any_group(sellers_groups)
+        (
+            user_id == token.user_id
+            and signature.signature_type == DocumentSignatureType.numeric
+        )
+        or token.is_from_any_group(sellers_groups)
         or await token.check_permission(CdrPermissions.manage_cdr, db)
     ):
         raise HTTPException(
