@@ -1,19 +1,13 @@
 from collections.abc import Callable, Coroutine
 from typing import Any
-from uuid import UUID
 
 from fastapi import Depends, HTTPException
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
 )
 
-from app.core.associations import cruds_associations
-from app.core.associations.dependencies_associations import (
-    is_user_member_of_an_association,
-)
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import get_token_with_scopes, is_user_token
-from app.core.auth.schemas_auth import FunctionalTokenData
+from app.core.auth.dependencies_auth import get_token_with_scopes
 from app.core.users import cruds_users, schemas_users
 from app.dependencies import get_db
 from app.types.scopes_type import ScopeType
@@ -51,30 +45,3 @@ def get_request_user(
         return user
 
     return get_user_from_user_id
-
-
-async def is_user_in_association(
-    association_id: UUID,
-    token: FunctionalTokenData = Depends(is_user_token()),
-    db: AsyncSession = Depends(get_db),
-) -> FunctionalTokenData:
-    """
-    Check if a user is a member of a specific association.
-
-    The endpoint path must contains `association_id`
-    """
-
-    association = await cruds_associations.get_association_by_id(
-        association_id=association_id,
-        db=db,
-    )
-    if association is None or not is_user_member_of_an_association(
-        token=token,
-        association=association,
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="User is not a member of the association",
-        )
-
-    return token

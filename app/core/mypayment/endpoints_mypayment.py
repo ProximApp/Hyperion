@@ -25,6 +25,7 @@ from app.core.auth import schemas_auth
 from app.core.auth.dependencies_auth import (
     get_token_with_scopes,
     is_user_admin,
+    is_user_allowed_to,
     is_user_token,
 )
 from app.core.checkout import schemas_checkout
@@ -138,7 +139,9 @@ hyperion_mypayment_logger = logging.getLogger("hyperion.mypayment")
     status_code=200,
 )
 async def get_bank_account_holder(
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
     db: AsyncSession = Depends(get_db),
 ) -> schemas_mypayment.Structure:
     """
@@ -196,7 +199,9 @@ async def set_bank_account_holder(
 )
 async def get_structures(
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
 ):
     """
     Get all structures.
@@ -227,7 +232,7 @@ async def create_structure(
 
     **The user must be an admin to use this endpoint**
     """
-    db_user = await cruds_users.get_user_by_id(
+    db_user = await cruds_users.get_user_by_id_schema(
         user_id=structure.manager_user_id,
         db=db,
     )
@@ -378,7 +383,7 @@ async def init_transfer_structure_manager(
         db=db,
     )
 
-    wanted_new_manager = await cruds_users.get_user_by_id(
+    wanted_new_manager = await cruds_users.get_user_by_id_schema(
         user_id=transfer_info.new_manager_user_id,
         db=db,
     )
@@ -893,7 +898,9 @@ async def export_store_history(
 )
 async def get_user_stores(
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
 ):
     """
     Get all stores for the current user.
@@ -1338,7 +1345,9 @@ async def delete_store_seller(
 )
 async def register_user(
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
 ):
     """
     Sign MyPayment TOS for the given user.
@@ -1395,7 +1404,9 @@ async def register_user(
 )
 async def get_user_tos(
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
     settings: Settings = Depends(get_settings),
 ):
     """
@@ -1436,7 +1447,9 @@ async def sign_tos(
     signature: schemas_mypayment.TOSSignature,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     mail_templates: calypsso.MailTemplates = Depends(get_mail_templates),
     settings: Settings = Depends(get_settings),
@@ -1499,7 +1512,9 @@ async def sign_tos(
 )
 async def get_user_devices(
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
 ):
     """
     Get user devices.
@@ -1531,7 +1546,9 @@ async def get_user_devices(
 async def get_user_device(
     wallet_device_id: UUID,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
 ):
     """
     Get user devices.
@@ -1576,7 +1593,9 @@ async def get_user_device(
 )
 async def get_user_wallet(
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
 ):
     """
     Get user wallet.
@@ -1617,7 +1636,9 @@ async def create_user_devices(
     wallet_device_creation: schemas_mypayment.WalletDeviceCreation,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     mail_templates: calypsso.MailTemplates = Depends(get_mail_templates),
     settings: Settings = Depends(get_settings),
@@ -1841,7 +1862,9 @@ async def revoke_user_devices(
 )
 async def get_user_wallet_history(
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
     start_date: datetime | None = None,
     end_date: datetime | None = None,
 ):
@@ -1988,7 +2011,9 @@ async def get_user_wallet_history(
 async def init_ha_transfer(
     transfer_info: schemas_mypayment.TransferInfo,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     settings: Settings = Depends(get_settings),
     checkout_tool: CheckoutTool = Depends(
@@ -2789,7 +2814,9 @@ async def cancel_transaction(
 async def get_user_requests(
     used: bool | None = None,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
 ):
     """
     Get all requests made by the user.
@@ -2820,7 +2847,9 @@ async def accept_request(
     request_id: UUID,
     request_validation: schemas_mypayment.SignedContent,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
     http_request_id: str = Depends(get_request_id),
     notification_tool: NotificationTool = Depends(get_notification_tool),
     settings: Settings = Depends(get_settings),
@@ -2998,7 +3027,9 @@ async def accept_request(
 async def refuse_request(
     request_id: UUID,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([MyPaymentPermissions.access_payment]),
+    ),
 ):
     """
     Refuse a request.
