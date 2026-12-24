@@ -8,7 +8,7 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 from fastapi import APIRouter, Depends, HTTPException
-from redis import Redis
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
@@ -101,7 +101,6 @@ async def read_permission(
 
 @router.post(
     "/permissions/",
-    response_model=schemas_permissions.CorePermission,
     status_code=201,
 )
 async def create_permission(
@@ -143,7 +142,7 @@ async def create_permission(
     )
 
     if redis_client is not None:
-        redis_client.delete(CACHE_KEY_PREFIX + permission.permission_name)
+        await redis_client.delete(CACHE_KEY_PREFIX + permission.permission_name)
     return {"message": "Permission created successfully"}
 
 
@@ -214,5 +213,5 @@ async def delete_permission(
     )
 
     if redis_client is not None:
-        redis_client.delete(CACHE_KEY_PREFIX + permission.permission_name)
+        await redis_client.delete(CACHE_KEY_PREFIX + permission.permission_name)
     return {"message": "Permission deleted successfully"}
