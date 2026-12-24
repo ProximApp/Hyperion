@@ -4,6 +4,7 @@ from inspect import iscoroutinefunction
 
 from opentelemetry import trace
 
+# Context variable to control whether profiling is enabled for the current execution context.
 profiling_enabled: ContextVar[bool] = ContextVar(
     "profiling_enabled",
     default=False,
@@ -11,6 +12,19 @@ profiling_enabled: ContextVar[bool] = ContextVar(
 
 
 def profile(name: str | None = None):
+    """
+    Decorator to profile a function using OpenTelemetry.
+    It checks if profiling is enabled via the `profiling_enabled` context variable.
+    The `name` parameter allows specifying a custom span name; if not provided, the function's qualified name is used.
+    Usage:
+        @profile("custom_span_name")
+        def my_function():
+            ...
+    Result:
+        The function will be executed within an OpenTelemetry span if profiling is enabled.
+        A span is a unit of work in OpenTelemetry that represents the execution of the function.
+    """
+
     def decorator(func):
         tracer = trace.get_tracer("hyperion")
         span_name = name or func.__qualname__

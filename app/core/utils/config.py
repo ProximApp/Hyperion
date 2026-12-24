@@ -245,6 +245,7 @@ class Settings(BaseSettings):
     USE_FACTORIES: bool = (
         False  # If True, the database will be populated with fake data
     )
+    FACTORIES_DEFAULT_PASSWORD: str | None = None
     FACTORIES_DEMO_USERS: list[UserDemoFactoryConfig] = []
     USE_NULL_POOL: bool = False  # Set to true only for tests
     #####################################

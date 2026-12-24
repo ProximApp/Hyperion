@@ -749,7 +749,7 @@ def get_application(settings: Settings, drop_db: bool = False) -> FastAPI:
 
         finally:
             hyperion_error_logger.info("Shutting down")
-
+            # We try disconnect gracefully as many resources as possible before shutting down
             try:
                 await app.dependency_overrides.get(
                     disconnect_state,
@@ -758,7 +758,6 @@ def get_application(settings: Settings, drop_db: bool = False) -> FastAPI:
                     hyperion_error_logger=hyperion_error_logger,
                 )
             finally:
-                # OpenTelemetry SDK shutdown methods are synchronous
                 if tracer_provider is not None:
                     await asyncio.to_thread(tracer_provider.shutdown)
 
