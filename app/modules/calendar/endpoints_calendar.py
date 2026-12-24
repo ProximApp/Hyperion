@@ -7,13 +7,20 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.associations import cruds_associations
+from app.core.associations.dependencies_associations import (
+    is_user_in_association,
+    is_user_member_of_an_association,
+)
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import is_user_allowed_to
 from app.core.feed import utils_feed
 from app.core.groups.groups_type import AccountType
 from app.core.notification.schemas_notification import Message
 from app.core.notification.utils_notification import get_topic_by_root_and_identifier
 from app.core.permissions.type_permissions import ModulePermissions
 from app.core.tickets import cruds_tickets
-from app.core.users import models_users
+from app.core.users import models_users, schemas_users
+from app.core.users.dependencies_users import get_request_user
 from app.core.utils.config import Settings
 from app.core.utils.security import generate_token
 from app.dependencies import (
@@ -21,13 +28,9 @@ from app.dependencies import (
     get_notification_manager,
     get_notification_tool,
     get_settings,
-    is_user,
-    is_user_allowed_to,
-    is_user_in_association,
 )
 from app.modules.calendar import (
     cruds_calendar,
-    models_calendar,
     schemas_calendar,
     utils_calendar,
 )
@@ -43,8 +46,6 @@ from app.utils.tools import (
     compress_and_save_image_file,
     delete_file_from_data,
     get_file_from_data,
-    has_user_permission,
-    is_user_member_of_an_association,
 )
 
 
@@ -70,7 +71,7 @@ module = Module(
 )
 async def get_events(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([CalendarPermissions.manage_events]),
     ),
 ):
@@ -85,7 +86,7 @@ async def get_events(
 )
 async def get_confirmed_events(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([CalendarPermissions.access_calendar]),
     ),
 ):
@@ -105,7 +106,7 @@ async def get_confirmed_events(
 async def get_association_events(
     association_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in_association),
+    token: models_users.CoreUser = Depends(is_user_in_association),
 ):
     """
     Get the booking of the association
@@ -127,7 +128,7 @@ async def get_association_events(
 async def get_event_by_id(
     event_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([CalendarPermissions.access_calendar]),
     ),
 ):
@@ -144,11 +145,10 @@ async def get_event_by_id(
 
     if event.decision != Decision.approved:
         if not is_user_member_of_an_association(
-            user=user,
+            token=token,
             association=event.association,
         ) and not (
-            await has_user_permission(
-                user=user,
+            await token.check_permission(
                 permission_name=CalendarPermissions.manage_events,
                 db=db,
             )
@@ -169,7 +169,7 @@ async def get_event_by_id(
 async def get_event_ticket_url(
     event_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([CalendarPermissions.access_calendar]),
     ),
 ):
@@ -196,7 +196,7 @@ async def get_event_ticket_url(
 async def get_event_image(
     event_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([CalendarPermissions.access_calendar]),
     ),
 ):
@@ -212,11 +212,10 @@ async def get_event_image(
             detail="The event does not exist",
         )
     if not is_user_member_of_an_association(
-        user=user,
+        token=token,
         association=event.association,
     ) and not (
-        await has_user_permission(
-            user=user,
+        await token.check_permission(
             permission_name=CalendarPermissions.manage_events,
             db=db,
         )
@@ -240,7 +239,7 @@ async def get_event_image(
 async def create_event_image(
     event_id: uuid.UUID,
     image: UploadFile,
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([CalendarPermissions.access_calendar]),
     ),
     db: AsyncSession = Depends(get_db),
@@ -257,11 +256,10 @@ async def create_event_image(
             detail="The event does not exist",
         )
     if not is_user_member_of_an_association(
-        user=user,
+        token=token,
         association=event.association,
     ) and not (
-        await has_user_permission(
-            user=user,
+        await token.check_permission(
             permission_name=CalendarPermissions.manage_events,
             db=db,
         )
@@ -296,12 +294,13 @@ async def create_event_image(
 async def add_event(
     event: schemas_calendar.EventBaseCreation,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([CalendarPermissions.access_calendar]),
     ),
     settings: Settings = Depends(get_settings),
     notification_tool: NotificationTool = Depends(get_notification_tool),
     notification_manager: NotificationManager = Depends(get_notification_manager),
+    user: schemas_users.CoreUser = Depends(get_request_user()),
 ):
     """
     Add an event to the calendar.
@@ -313,7 +312,7 @@ async def add_event(
     if association is None:
         raise HTTPException(status_code=404, detail="Association not found")
     if not is_user_member_of_an_association(
-        user=user,
+        token=token,
         association=association,
     ):
         raise HTTPException(
@@ -340,7 +339,7 @@ async def add_event(
             raise HTTPException(status_code=404, detail="Ticket event not found")
         ticket_url_opening = ticket_event.open_datetime
 
-    db_event = models_calendar.Event(
+    db_event = schemas_calendar.EventTicketUrlReturn(
         id=event_id,
         name=event.name,
         association_id=event.association_id,
@@ -424,7 +423,7 @@ async def edit_event(
     event_id: uuid.UUID,
     event_edit: schemas_calendar.EventEdit,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([CalendarPermissions.access_calendar]),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
@@ -468,15 +467,14 @@ async def edit_event(
         # We want to force the ticket_event_id to None when a ticket_url is provided
         event_edit.ticket_event_id = None
 
-    has_user_calendar_admin_access = await has_user_permission(
-        user,
+    has_user_calendar_admin_access = await token.check_permission(
         CalendarPermissions.manage_events,
         db,
     )
 
     if (
         not is_user_member_of_an_association(
-            user=user,
+            token=token,
             association=old_event.association,
         )
         and not has_user_calendar_admin_access
@@ -553,7 +551,7 @@ async def confirm_event(
     event_id: uuid.UUID,
     decision: Decision,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([CalendarPermissions.manage_events]),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
@@ -638,7 +636,7 @@ async def confirm_event(
 async def delete_event(
     event_id,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([CalendarPermissions.access_calendar]),
     ),
     settings: Settings = Depends(get_settings),
@@ -653,13 +651,12 @@ async def delete_event(
     if event is None:
         raise HTTPException(status_code=404)
 
-    has_user_calendar_admin_access = await has_user_permission(
-        user,
+    has_user_calendar_admin_access = await token.check_permission(
         CalendarPermissions.manage_events,
         db,
     )
     is_user_member_of_the_event_association = is_user_member_of_an_association(
-        user=user,
+        token=token,
         association=event.association,
     )
 
@@ -701,17 +698,26 @@ async def delete_event(
 async def get_ical_url(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
-    user: models_users.CoreUser = Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_allowed_to([CalendarPermissions.access_calendar]),
+    ),
 ):
     """
     Generate a unique ical url for the user
     """
 
-    secret_db = await cruds_calendar.get_ical_secret_by_user_id(user_id=user.id, db=db)
+    secret_db = await cruds_calendar.get_ical_secret_by_user_id(
+        user_id=token.user_id,
+        db=db,
+    )
 
     if secret_db is None:
         secret = generate_token()
-        await cruds_calendar.add_ical_secret(user_id=user.id, secret=secret, db=db)
+        await cruds_calendar.add_ical_secret(
+            user_id=token.user_id,
+            secret=secret,
+            db=db,
+        )
     else:
         secret = secret_db.secret
 
@@ -726,7 +732,7 @@ async def get_ical_url(
 )
 async def recreate_ical_file(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([CalendarPermissions.create_ical]),
     ),
     settings: Settings = Depends(get_settings),

@@ -131,8 +131,13 @@ FACTORIES_DEMO_USERS:
     password: #azerty
     groups:
       - 0a25cb76-4b63-4fd3-b939-da6d9feabf28 # admin
-      - 45649735-866a-49df-b04b-a13c74fd5886 # AE
-      - 1f841bd9-00be-41a7-96e1-860a18a46105 # eclair
+  # - firstname:
+  #   name:
+  #   nickname:
+  #   email:
+  #   password:
+  #   groups:
+  #     - 0a25cb76-4b63-4fd3-b939-da6d9feabf28 # admin
   # - firstname: ...
 
 #####################################
@@ -145,6 +150,17 @@ SMTP_SERVER:
 SMTP_USERNAME:
 SMTP_PASSWORD:
 SMTP_EMAIL:
+
+#######################
+# Redis configuration #
+#######################
+
+# Rate limit requests based on REDIS_LIMIT and REDIS_WINDOW
+# A working Redis client is required to use the rate limiter
+ENABLE_RATE_LIMITER: True
+# Enable Redis cache for the application. This is used to cache some data in Redis to improve performance.
+# A working Redis client is required to use the Redis cache
+ENABLE_REDIS_CACHE: True
 
 ##########################
 # Firebase Configuration #

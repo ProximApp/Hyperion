@@ -16,6 +16,8 @@ from fastapi import (
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import is_user_allowed_to, is_user_token
 from app.core.feed import schemas_feed, utils_feed
 from app.core.memberships import utils_memberships
 from app.core.mypayment import cruds_mypayment, schemas_mypayment, utils_mypayment
@@ -24,9 +26,9 @@ from app.core.notification.schemas_notification import Message
 from app.core.permissions.type_permissions import ModulePermissions
 from app.core.tickets import cruds_tickets, schemas_tickets, utils_tickets
 from app.core.tickets.factory_tickets import TicketsFactory
-from app.core.users import schemas_users
+from app.core.users import models_users, schemas_users
 from app.core.users.cruds_users import get_user_by_email
-from app.core.users.models_users import CoreUser
+from app.core.users.dependencies_users import get_request_user
 from app.core.utils import security
 from app.core.utils.config import Settings
 from app.dependencies import (
@@ -35,8 +37,6 @@ from app.dependencies import (
     get_mypayment_tool,
     get_notification_tool,
     get_settings,
-    is_user,
-    is_user_allowed_to,
 )
 from app.types.exceptions import ObjectExpectedInDbNotFoundError
 from app.types.module import CoreModule
@@ -72,7 +72,7 @@ hyperion_mypayment_logger = logging.getLogger("hyperion.mypayment")
     status_code=200,
 )
 async def get_open_events(
-    user: CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to(
             [TicketsPermissions.access_tickets],
         ),
@@ -94,7 +94,7 @@ async def get_open_events(
 )
 async def get_event(
     event_id: UUID,
-    user: CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to(
             [TicketsPermissions.access_tickets],
         ),
@@ -183,11 +183,12 @@ async def get_event(
 async def create_checkout(
     event_id: UUID,
     checkout: schemas_tickets.Checkout,
-    user: CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to(
             [TicketsPermissions.access_tickets],
         ),
     ),
+    user: models_users.CoreUser = Depends(get_request_user()),
     db: AsyncSession = Depends(get_db),
     mypayment_tool: MyPaymentTool = Depends(get_mypayment_tool),
 ):
@@ -219,7 +220,7 @@ async def create_checkout(
     if category.required_membership is not None:
         membership = await utils_memberships.get_user_active_membership_to_association_membership(
             association_membership_id=category.required_membership,
-            user_id=user.id,
+            user_id=token.user_id,
             db=db,
         )
         if membership is None:
@@ -301,7 +302,7 @@ async def create_checkout(
                 redirect_url=checkout.mypayment_transfer_redirect_url,
             ),
             user=schemas_users.CoreUser(
-                id=user.id,
+                id=token.user_id,
                 name=user.name,
                 firstname=user.firstname,
                 account_type=user.account_type,
@@ -315,7 +316,7 @@ async def create_checkout(
     await cruds_tickets.create_checkout(
         checkout_id=checkout_id,
         event_id=event_id,
-        user_id=user.id,
+        user_id=token.user_id,
         category_id=checkout.category_id,
         session_id=checkout.session_id,
         expiration=expiration,
@@ -340,7 +341,7 @@ async def create_checkout(
     status_code=200,
 )
 async def get_user_tickets(
-    user: CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to(
             [TicketsPermissions.access_tickets],
         ),
@@ -351,7 +352,7 @@ async def get_user_tickets(
     Get all tickets of the current user
     """
     return await cruds_tickets.get_paid_tickets_by_user_id(
-        user_id=user.id,
+        user_id=token.user_id,
         db=db,
     )
 
@@ -363,11 +364,12 @@ async def get_user_tickets(
 async def ticket_request_change_over(
     ticket_transfer: schemas_tickets.TicketChangeOverInvitation,
     background_tasks: BackgroundTasks,
-    user: CoreUser = Depends(
+    receiver_token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to(
             [TicketsPermissions.access_tickets],
         ),
     ),
+    user: models_users.CoreUser = Depends(get_request_user()),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
     mail_templates: calypsso.MailTemplates = Depends(get_mail_templates),
@@ -385,7 +387,7 @@ async def ticket_request_change_over(
     if ticket is None:
         raise HTTPException(404, "Ticket not found")
 
-    if ticket.user_id != user.id:
+    if ticket.user_id != receiver_token.user_id:
         raise HTTPException(403, "User is not the owner of the ticket")
 
     event = await cruds_tickets.get_event_simple_by_id(
@@ -422,7 +424,7 @@ async def ticket_request_change_over(
     else:
         await cruds_tickets.create_ticket_change_over_invitation(
             ticket_id=ticket.id,
-            new_user_id=receiver_user.id,
+            new_user_id=receiver_token.user_id,
             token=token,
             db=db,
         )
@@ -536,8 +538,8 @@ async def ticket_accept_change_over(
 )
 async def get_event_admin(
     event_id: UUID,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -551,7 +553,7 @@ async def get_event_admin(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -569,8 +571,8 @@ async def get_event_admin(
 )
 async def create_event(
     event_create: schemas_tickets.EventCreate,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -580,7 +582,7 @@ async def create_event(
     **The user should have the right to manage the event seller**
     """
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event_create.store_id,
         db=db,
     )
@@ -621,8 +623,8 @@ async def create_event(
 async def update_event(
     event_id: UUID,
     event_update: schemas_tickets.EventUpdate,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
     notification_tool: NotificationTool = Depends(get_notification_tool),
@@ -635,7 +637,7 @@ async def update_event(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -671,8 +673,8 @@ async def update_event(
 )
 async def delete_event(
     event_id: UUID,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -684,7 +686,7 @@ async def delete_event(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -735,8 +737,8 @@ async def delete_event(
 async def create_session(
     event_id: UUID,
     session_create: schemas_tickets.SessionCreate,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -750,7 +752,7 @@ async def create_session(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -778,8 +780,8 @@ async def update_session(
     event_id: UUID,
     session_id: UUID,
     session_update: schemas_tickets.SessionUpdate,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -791,7 +793,7 @@ async def update_session(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -814,8 +816,8 @@ async def update_session(
 async def delete_session(
     event_id: UUID,
     session_id: UUID,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -827,7 +829,7 @@ async def delete_session(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -862,8 +864,8 @@ async def delete_session(
 async def create_category(
     event_id: UUID,
     category_create: schemas_tickets.CategoryCreate,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -877,7 +879,7 @@ async def create_category(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -905,8 +907,8 @@ async def update_category(
     event_id: UUID,
     category_id: UUID,
     category_update: schemas_tickets.CategoryUpdate,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -918,7 +920,7 @@ async def update_category(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -956,8 +958,8 @@ async def update_category(
 async def delete_category(
     event_id: UUID,
     category_id: UUID,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -969,7 +971,7 @@ async def delete_category(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -1004,8 +1006,8 @@ async def delete_category(
 async def create_question(
     event_id: UUID,
     question_create: schemas_tickets.QuestionCreate,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1019,7 +1021,7 @@ async def create_question(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -1053,8 +1055,8 @@ async def update_question(
     event_id: UUID,
     question_id: UUID,
     question_update: schemas_tickets.QuestionUpdate,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1066,7 +1068,7 @@ async def update_question(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -1102,8 +1104,8 @@ async def update_question(
 async def delete_question(
     event_id: UUID,
     question_id: UUID,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1115,7 +1117,7 @@ async def delete_question(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -1147,8 +1149,8 @@ async def delete_question(
 )
 async def get_event_tickets(
     event_id: UUID,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1162,7 +1164,7 @@ async def get_event_tickets(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -1178,8 +1180,8 @@ async def get_event_tickets(
 )
 async def get_event_tickets_csv(
     event_id: UUID,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1193,7 +1195,7 @@ async def get_event_tickets_csv(
         raise HTTPException(404, "Event not found")
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -1279,8 +1281,8 @@ async def get_event_tickets_csv(
 )
 async def check_ticket(
     ticket_id: UUID,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1302,7 +1304,7 @@ async def check_ticket(
         )
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -1316,8 +1318,8 @@ async def check_ticket(
 )
 async def scan_ticket(
     ticket_id: UUID,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1339,7 +1341,7 @@ async def scan_ticket(
         )
 
     await utils_mypayment.ensure_user_can_manage_events(
-        user_id=user.id,
+        user_id=token.user_id,
         store_id=event.store_id,
         db=db,
     )
@@ -1360,8 +1362,8 @@ async def scan_ticket(
 )
 async def get_events_by_store(
     store_id: UUID,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1376,7 +1378,7 @@ async def get_events_by_store(
 
     return await utils_tickets.get_events_from_store(
         store_id=store.id,
-        user_id=user.id,
+        user_id=token.user_id,
         db=db,
     )
 
@@ -1388,8 +1390,8 @@ async def get_events_by_store(
 )
 async def get_events_by_association(
     association_id: UUID,
-    user: CoreUser = Depends(
-        is_user(),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1409,6 +1411,6 @@ async def get_events_by_association(
 
     return await utils_tickets.get_events_from_store(
         store_id=store.id,
-        user_id=user.id,
+        user_id=token.user_id,
         db=db,
     )

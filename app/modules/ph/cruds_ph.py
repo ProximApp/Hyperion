@@ -24,11 +24,11 @@ async def get_papers(
 async def get_paper_by_id(
     db: AsyncSession,
     paper_id: uuid.UUID,
-) -> Sequence[models_ph.Paper]:
+) -> models_ph.Paper | None:
     result = await db.execute(
         select(models_ph.Paper).where(models_ph.Paper.id == paper_id),
     )
-    return result.scalars().all()
+    return result.scalars().first()
 
 
 async def create_paper(

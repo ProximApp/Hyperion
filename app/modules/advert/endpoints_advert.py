@@ -6,23 +6,21 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.associations import cruds_associations
+from app.core.associations.dependencies_associations import (
+    is_user_member_of_an_association,
+    is_user_member_of_an_association_id,
+)
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import (
+    is_user_allowed_to,
+)
 from app.core.feed.utils_feed import create_feed_news
 from app.core.groups.groups_type import AccountType
 from app.core.notification.schemas_notification import Message
 from app.core.notification.utils_notification import get_topic_by_root_and_identifier
 from app.core.permissions.type_permissions import ModulePermissions
-from app.core.users import models_users
-from app.dependencies import (
-    get_db,
-    get_notification_manager,
-    get_notification_tool,
-    is_user_allowed_to,
-)
-from app.modules.advert import (
-    cruds_advert,
-    models_advert,
-    schemas_advert,
-)
+from app.dependencies import get_db, get_notification_manager, get_notification_tool
+from app.modules.advert import cruds_advert, models_advert, schemas_advert
 from app.modules.advert.factory_advert import AdvertFactory
 from app.types.content_type import ContentType
 from app.types.module import Module
@@ -31,8 +29,6 @@ from app.utils.communication.notifications import NotificationManager, Notificat
 from app.utils.tools import (
     compress_and_save_image_file,
     get_file_from_data,
-    is_user_member_of_an_association,
-    is_user_member_of_an_association_id,
 )
 
 root = "advert"
@@ -60,7 +56,7 @@ module = Module(
 async def read_adverts(
     advertisers: list[uuid.UUID] = Query(default=[]),
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AdvertPermissions.access_adverts]),
     ),
 ):
@@ -86,7 +82,7 @@ async def read_adverts(
 async def read_advert(
     advert_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AdvertPermissions.access_adverts]),
     ),
 ):
@@ -107,7 +103,7 @@ async def read_advert(
 async def create_advert(
     advert: schemas_advert.AdvertBase,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AdvertPermissions.access_adverts]),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
@@ -128,7 +124,7 @@ async def create_advert(
             detail="Association not found",
         )
     if not is_user_member_of_an_association(
-        user=user,
+        token=token,
         association=association,
     ):
         raise HTTPException(
@@ -212,7 +208,7 @@ async def update_advert(
     advert_id: uuid.UUID,
     advert_update: schemas_advert.AdvertUpdate,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AdvertPermissions.access_adverts]),
     ),
 ):
@@ -229,7 +225,7 @@ async def update_advert(
         )
 
     if not await is_user_member_of_an_association_id(
-        user=user,
+        token=token,
         association_id=advert.advertiser_id,
         db=db,
     ):
@@ -252,7 +248,7 @@ async def update_advert(
 async def delete_advert(
     advert_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AdvertPermissions.access_adverts]),
     ),
 ):
@@ -269,7 +265,7 @@ async def delete_advert(
         )
 
     if not await is_user_member_of_an_association_id(
-        user=user,
+        token=token,
         association_id=advert.advertiser_id,
         db=db,
     ):
@@ -290,7 +286,7 @@ async def delete_advert(
 async def read_advert_image(
     advert_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AdvertPermissions.access_adverts]),
     ),
 ):
@@ -320,7 +316,7 @@ async def read_advert_image(
 async def create_advert_image(
     advert_id: uuid.UUID,
     image: UploadFile,
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AdvertPermissions.access_adverts]),
     ),
     db: AsyncSession = Depends(get_db),
@@ -338,7 +334,7 @@ async def create_advert_image(
         )
 
     if not await is_user_member_of_an_association_id(
-        user=user,
+        token=token,
         association_id=advert.advertiser_id,
         db=db,
     ):

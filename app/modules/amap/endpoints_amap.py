@@ -6,18 +6,18 @@ from fastapi import Depends, HTTPException, Response
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import is_user_allowed_to
 from app.core.groups.groups_type import AccountType
 from app.core.notification.schemas_notification import Message, Topic
 from app.core.permissions.type_permissions import ModulePermissions
-from app.core.users import cruds_users, models_users, schemas_users
-from app.core.users.endpoints_users import read_user
+from app.core.users import cruds_users, schemas_users
 from app.core.users.schemas_users import CoreUserSimple
 from app.dependencies import (
     get_db,
     get_notification_tool,
     get_redis_client,
     get_request_id,
-    is_user_allowed_to,
 )
 from app.modules.amap import cruds_amap, models_amap, schemas_amap
 from app.modules.amap.factory_amap import AmapFactory
@@ -27,7 +27,6 @@ from app.types.exceptions import ObjectExpectedInDbNotFoundError
 from app.types.module import Module
 from app.utils.communication.notifications import NotificationTool
 from app.utils.redis import locker_get, locker_set
-from app.utils.tools import has_user_permission
 
 
 class AmapPermissions(ModulePermissions):
@@ -63,7 +62,7 @@ hyperion_amap_logger = logging.getLogger("hyperion.amap")
 )
 async def get_products(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -83,7 +82,7 @@ async def get_products(
 async def create_product(
     product: schemas_amap.ProductSimple,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -105,7 +104,7 @@ async def create_product(
 async def get_product_by_id(
     product_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.access_amap]),
     ),
 ):
@@ -128,7 +127,7 @@ async def edit_product(
     product_id: str,
     product_update: schemas_amap.ProductEdit,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -156,7 +155,7 @@ async def edit_product(
 async def delete_product(
     product_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -186,7 +185,7 @@ async def delete_product(
 )
 async def get_deliveries(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.access_amap]),
     ),
 ):
@@ -204,7 +203,7 @@ async def get_deliveries(
 async def create_delivery(
     delivery: schemas_amap.DeliveryBase,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -230,7 +229,7 @@ async def create_delivery(
 async def delete_delivery(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -261,7 +260,7 @@ async def edit_delivery(
     delivery_id: str,
     delivery: schemas_amap.DeliveryUpdate,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -292,7 +291,7 @@ async def add_product_to_delivery(
     products_ids: schemas_amap.DeliveryProductsUpdate,
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -326,7 +325,7 @@ async def remove_product_from_delivery(
     delivery_id: str,
     products_ids: schemas_amap.DeliveryProductsUpdate,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -360,7 +359,7 @@ async def remove_product_from_delivery(
 async def get_orders_from_delivery(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
-    user_req: models_users.CoreUser = Depends(
+    token: schemas_auth.TokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -403,7 +402,7 @@ async def get_orders_from_delivery(
 async def get_order_by_id(
     order_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -458,7 +457,7 @@ async def add_order_to_delievery(
     order: schemas_amap.OrderBase,
     db: AsyncSession = Depends(get_db),
     redis_client: Redis | None = Depends(get_redis_client),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.access_amap]),
     ),
     request_id: str = Depends(get_request_id),
@@ -483,8 +482,8 @@ async def add_order_to_delievery(
         raise HTTPException(status_code=400, detail="Invalid request")
 
     if not (
-        user.id == order.user_id
-        or await has_user_permission(user, AmapPermissions.manage_amap, db)
+        token.user_id == order.user_id
+        or await token.check_permission(AmapPermissions.manage_amap, db)
     ):
         raise HTTPException(
             status_code=403,
@@ -611,7 +610,7 @@ async def edit_order_from_delivery(
     order: schemas_amap.OrderEdit,
     db: AsyncSession = Depends(get_db),
     redis_client: Redis | None = Depends(get_redis_client),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.access_amap]),
     ),
     request_id: str = Depends(get_request_id),
@@ -640,8 +639,8 @@ async def edit_order_from_delivery(
         )
 
     if not (
-        user.id == previous_order.user_id
-        or await has_user_permission(user, AmapPermissions.manage_amap, db)
+        token.user_id == previous_order.user_id
+        or await token.check_permission(AmapPermissions.manage_amap, db)
     ):
         raise HTTPException(
             status_code=403,
@@ -735,7 +734,7 @@ async def remove_order(
     order_id: str,
     db: AsyncSession = Depends(get_db),
     redis_client: Redis | None = Depends(get_redis_client),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.access_amap]),
     ),
     request_id: str = Depends(get_request_id),
@@ -745,7 +744,10 @@ async def remove_order(
 
     **A member of the group AMAP can delete orders of other users**
     """
-    is_user_admin = await has_user_permission(user, AmapPermissions.manage_amap, db)
+    is_user_admin = await token.check_permission(
+        AmapPermissions.manage_amap,
+        db,
+    )
     order = await cruds_amap.get_order_by_id(db=db, order_id=order_id)
     if not order:
         raise HTTPException(status_code=404, detail="No order found")
@@ -762,7 +764,7 @@ async def remove_order(
             detail=f"You can't remove an order if the delivery is not in orderable mode. The current mode is {delivery.status}",
         )
 
-    if not (user.id == order.user_id or is_user_admin):
+    if not (token.user_id == order.user_id or is_user_admin):
         raise HTTPException(
             status_code=403,
             detail="You are not allowed to delete this order",
@@ -808,7 +810,7 @@ async def remove_order(
 async def open_ordering_of_delivery(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
@@ -843,7 +845,7 @@ async def open_ordering_of_delivery(
 async def lock_delivery(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -866,7 +868,7 @@ async def lock_delivery(
 async def mark_delivery_as_delivered(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -889,7 +891,7 @@ async def mark_delivery_as_delivered(
 async def archive_of_delivery(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -913,7 +915,7 @@ async def archive_of_delivery(
 )
 async def get_users_cash(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
@@ -933,7 +935,7 @@ async def get_users_cash(
 async def get_cash_by_id(
     user_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.access_amap]),
     ),
 ):
@@ -942,13 +944,13 @@ async def get_cash_by_id(
 
     **The user must be a member of the group AMAP to use this endpoint or can only access the endpoint for its own user_id**
     """
-    user_db = await cruds_users.get_user_by_id(db=db, user_id=user_id)
+    user_db = await cruds_users.get_user_by_id_schema(db=db, user_id=user_id)
     if user_db is None:
         raise HTTPException(status_code=404, detail="User not found")
 
     if not (
-        user_id == user.id
-        or await has_user_permission(user, AmapPermissions.manage_amap, db)
+        user_id == token.user_id
+        or await token.check_permission(AmapPermissions.manage_amap, db)
     ):
         raise HTTPException(
             status_code=403,
@@ -979,7 +981,7 @@ async def create_cash_of_user(
     user_id: str,
     cash: schemas_amap.CashEdit,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
     request_id: str = Depends(get_request_id),
@@ -991,7 +993,7 @@ async def create_cash_of_user(
     **The user must be a member of a group authorized to use manage AMAP to use this endpoint**
     """
 
-    user_db = await read_user(user_id=user_id, db=db)
+    user_db = await cruds_users.get_user_by_id_schema(db=db, user_id=user_id)
     if not user_db:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -1045,7 +1047,7 @@ async def edit_cash_by_id(
     user_id: str,
     balance: schemas_amap.CashEdit,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
     request_id: str = Depends(get_request_id),
@@ -1056,7 +1058,7 @@ async def edit_cash_by_id(
 
     **The user must be a member of a group authorized to use manage AMAP to use this endpoint**
     """
-    user_db = await read_user(user_id=user_id, db=db)
+    user_db = await cruds_users.get_user_by_id_schema(db=db, user_id=user_id)
     if not user_db:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -1082,7 +1084,7 @@ async def edit_cash_by_id(
 async def get_orders_of_user(
     user_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.access_amap]),
     ),
 ):
@@ -1091,13 +1093,13 @@ async def get_orders_of_user(
 
     **The user must be a member of the group AMAP to use this endpoint or can only access the endpoint for its own user_id**
     """
-    user_requested = await read_user(user_id=user_id, db=db)
+    user_requested = await cruds_users.get_user_by_id_schema(db=db, user_id=user_id)
     if not user_requested:
         raise HTTPException(status_code=404, detail="User not found")
 
     if not (
-        user_id == user.id
-        or await has_user_permission(user, AmapPermissions.manage_amap, db)
+        user_id == token.user_id
+        or await token.check_permission(AmapPermissions.manage_amap, db)
     ):
         raise HTTPException(
             status_code=403,
@@ -1153,7 +1155,7 @@ async def get_orders_of_user(
 )
 async def get_information(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.access_amap]),
     ),
 ):
@@ -1179,7 +1181,7 @@ async def get_information(
 async def edit_information(
     edit_information: schemas_amap.InformationEdit,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):

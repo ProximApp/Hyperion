@@ -58,7 +58,7 @@ def test_get_flappybird_score(client: TestClient) -> None:
         "/flappybird/scores/",
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert response.status_code == 200
+    assert response.status_code == 200, response.text
 
 
 def test_get_current_user_flappybird_personal_best(client: TestClient) -> None:
@@ -66,7 +66,7 @@ def test_get_current_user_flappybird_personal_best(client: TestClient) -> None:
         "/flappybird/scores/me/",
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert response.status_code == 200
+    assert response.status_code == 200, response.text
 
 
 def test_create_flappybird_score(client: TestClient) -> None:
@@ -77,7 +77,7 @@ def test_create_flappybird_score(client: TestClient) -> None:
         },
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert response.status_code == 201
+    assert response.status_code == 201, response.text
 
 
 def test_update_flappybird_score(client: TestClient):
@@ -88,7 +88,7 @@ def test_update_flappybird_score(client: TestClient):
         },
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert response.status_code == 201
+    assert response.status_code == 201, response.text
 
 
 def test_delete_flappybird_score(client: TestClient):
@@ -96,4 +96,4 @@ def test_delete_flappybird_score(client: TestClient):
         f"flappybird/scores/{user.id}",
         headers={"Authorization": f"Bearer {admin_token}"},
     )
-    assert response.status_code == 204
+    assert response.status_code == 204, response.text

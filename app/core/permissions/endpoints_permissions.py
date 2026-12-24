@@ -8,19 +8,20 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 from fastapi import APIRouter, Depends, HTTPException
+from redis import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import is_user_super_admin, is_user_token
+from app.core.groups import cruds_groups
 from app.core.permissions import cruds_permissions, schemas_permissions
+from app.core.permissions.cruds_permissions import CACHE_KEY_PREFIX
 from app.core.permissions.factory_permissions import CorePermissionsFactory
 from app.core.users import models_users
-from app.dependencies import (
-    get_db,
-    is_user,
-    is_user_super_admin,
-)
+from app.core.users.dependencies_users import get_request_user
+from app.dependencies import get_db, get_redis_client
 from app.module import full_name_permissions_list, permissions_list
 from app.types.module import CoreModule
-from app.utils.tools import is_group_id_valid
 
 if TYPE_CHECKING:
     from app.core.permissions.type_permissions import ModulePermissions
@@ -43,7 +44,7 @@ hyperion_security_logger = logging.getLogger("hyperion.security")
     status_code=200,
 )
 async def read_permissions_list(
-    user=Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Return all permissions from database
@@ -59,7 +60,7 @@ async def read_permissions_list(
 )
 async def read_permissions(
     db: AsyncSession = Depends(get_db),
-    user=Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Return all permissions from database
@@ -76,7 +77,7 @@ async def read_permissions(
 async def read_permission(
     permission_name: str,
     db: AsyncSession = Depends(get_db),
-    user=Depends(is_user_super_admin),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_super_admin()),
 ):
     """
     Return permission with name from database
@@ -107,7 +108,9 @@ async def create_permission(
     permission: schemas_permissions.CoreGroupPermission
     | schemas_permissions.CoreAccountTypePermission,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_super_admin),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_super_admin()),
+    user: models_users.CoreUser = Depends(get_request_user()),
+    redis_client: Redis | None = Depends(get_redis_client),
 ):
     """
     Create a new permission in database
@@ -119,7 +122,7 @@ async def create_permission(
             detail="Permission not found",
         )
     if isinstance(permission, schemas_permissions.CoreGroupPermission):
-        if not await is_group_id_valid(permission.group_id, db):
+        if await cruds_groups.get_group_by_id(db, permission.group_id) is None:
             raise HTTPException(
                 status_code=404,
                 detail="Group not found",
@@ -139,10 +142,9 @@ async def create_permission(
         },
     )
 
-    return await cruds_permissions.get_permissions_by_permission_name(
-        db,
-        permission.permission_name,
-    )
+    if redis_client is not None:
+        redis_client.delete(CACHE_KEY_PREFIX + permission.permission_name)
+    return {"message": "Permission created successfully"}
 
 
 @router.delete(
@@ -153,7 +155,9 @@ async def delete_permission(
     permission: schemas_permissions.CoreGroupPermission
     | schemas_permissions.CoreAccountTypePermission,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_super_admin),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_super_admin()),
+    user: models_users.CoreUser = Depends(get_request_user()),
+    redis_client: Redis | None = Depends(get_redis_client),
 ):
     """
     Delete a permission from database by name
@@ -169,7 +173,7 @@ async def delete_permission(
         permission.permission_name,
     )
     if isinstance(permission, schemas_permissions.CoreGroupPermission):
-        if not await is_group_id_valid(permission.group_id, db):
+        if await cruds_groups.get_group_by_id(db, permission.group_id) is None:
             raise HTTPException(
                 status_code=404,
                 detail="Group not found",
@@ -209,4 +213,6 @@ async def delete_permission(
         },
     )
 
+    if redis_client is not None:
+        redis_client.delete(CACHE_KEY_PREFIX + permission.permission_name)
     return {"message": "Permission deleted successfully"}
