@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_admin, is_user_token
+from app.core.auth.dependencies_auth import is_user_admin_token, is_user_token
 from app.core.groups import cruds_groups, models_groups, schemas_groups
 from app.core.groups.factory_groups import CoreGroupsFactory
 from app.core.groups.groups_type import GroupType
@@ -45,7 +45,7 @@ hyperion_security_logger = logging.getLogger("hyperion.security")
 )
 async def read_groups(
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Return all groups from database as a list of dictionaries
@@ -61,7 +61,7 @@ async def read_groups(
 async def read_group(
     group_id: str,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Return group with id from database as a dictionary. This includes a list of users being members of the group.
@@ -83,7 +83,7 @@ async def read_group(
 async def create_group(
     group: schemas_groups.CoreGroupCreate,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Create a new group.
@@ -112,7 +112,7 @@ async def update_group(
     group_id: str,
     group_update: schemas_groups.CoreGroupUpdate,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Update the name or the description of a group.
@@ -146,7 +146,7 @@ async def update_group(
 async def create_membership(
     membership: schemas_groups.CoreMembership,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     request_id: str = Depends(get_request_id),
 ):
@@ -193,7 +193,7 @@ async def create_membership(
 async def create_batch_membership(
     batch_membership: schemas_groups.CoreBatchMembership,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     request_id: str = Depends(get_request_id),
 ):
@@ -248,7 +248,7 @@ async def create_batch_membership(
 async def delete_membership(
     membership: schemas_groups.CoreMembershipDelete,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     request_id: str = Depends(get_request_id),
     notification_manager: NotificationManager = Depends(get_notification_manager),
@@ -297,7 +297,7 @@ async def delete_membership(
 async def delete_batch_membership(
     batch_membership: schemas_groups.CoreBatchDeleteMembership,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     request_id: str = Depends(get_request_id),
     notification_manager: NotificationManager = Depends(get_notification_manager),
@@ -353,7 +353,7 @@ async def delete_batch_membership(
 async def delete_group(
     group_id: str,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Delete group from database.
@@ -382,7 +382,7 @@ async def create_group_logo(
     group_id: str,
     image: UploadFile,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Upload a logo for a group.

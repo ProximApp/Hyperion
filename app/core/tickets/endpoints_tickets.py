@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_allowed_to, is_user_token
+from app.core.auth.dependencies_auth import is_user_token, is_user_token_allowed_to
 from app.core.feed import schemas_feed, utils_feed
 from app.core.memberships import utils_memberships
 from app.core.mypayment import cruds_mypayment, schemas_mypayment, utils_mypayment
@@ -73,7 +73,7 @@ hyperion_mypayment_logger = logging.getLogger("hyperion.mypayment")
 )
 async def get_open_events(
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to(
+        is_user_token_allowed_to(
             [TicketsPermissions.access_tickets],
         ),
     ),
@@ -95,7 +95,7 @@ async def get_open_events(
 async def get_event(
     event_id: UUID,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to(
+        is_user_token_allowed_to(
             [TicketsPermissions.access_tickets],
         ),
     ),
@@ -184,7 +184,7 @@ async def create_checkout(
     event_id: UUID,
     checkout: schemas_tickets.Checkout,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to(
+        is_user_token_allowed_to(
             [TicketsPermissions.access_tickets],
         ),
     ),
@@ -342,7 +342,7 @@ async def create_checkout(
 )
 async def get_user_tickets(
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to(
+        is_user_token_allowed_to(
             [TicketsPermissions.access_tickets],
         ),
     ),
@@ -365,7 +365,7 @@ async def ticket_request_change_over(
     ticket_transfer: schemas_tickets.TicketChangeOverInvitation,
     background_tasks: BackgroundTasks,
     receiver_token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to(
+        is_user_token_allowed_to(
             [TicketsPermissions.access_tickets],
         ),
     ),

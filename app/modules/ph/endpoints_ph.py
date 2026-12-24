@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_allowed_to
+from app.core.auth.dependencies_auth import is_user_token_allowed_to
 from app.core.groups.groups_type import AccountType
 from app.core.notification.schemas_notification import Message, Topic
 from app.core.permissions.type_permissions import ModulePermissions
@@ -64,7 +64,7 @@ async def get_paper_pdf(
     paper_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PHPermissions.access_ph]),
+        is_user_token_allowed_to([PHPermissions.access_ph]),
     ),
 ):
     paper = await cruds_ph.get_paper_by_id(db=db, paper_id=paper_id)
@@ -89,7 +89,7 @@ async def get_paper_pdf(
 async def get_papers(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PHPermissions.access_ph]),
+        is_user_token_allowed_to([PHPermissions.access_ph]),
     ),
 ):
     """
@@ -109,7 +109,7 @@ async def get_papers(
 async def get_papers_admin(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PHPermissions.manage_ph]),
+        is_user_token_allowed_to([PHPermissions.manage_ph]),
     ),
 ):
     """
@@ -129,7 +129,7 @@ async def create_paper(
     paper: schemas_ph.PaperBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PHPermissions.manage_ph]),
+        is_user_token_allowed_to([PHPermissions.manage_ph]),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
     scheduler: Scheduler = Depends(get_scheduler),
@@ -182,7 +182,7 @@ async def create_paper_pdf_and_cover(
     paper_id: uuid.UUID,
     pdf: UploadFile,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PHPermissions.manage_ph]),
+        is_user_token_allowed_to([PHPermissions.manage_ph]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -217,7 +217,7 @@ async def create_paper_pdf_and_cover(
 async def get_cover(
     paper_id: uuid.UUID,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PHPermissions.access_ph]),
+        is_user_token_allowed_to([PHPermissions.access_ph]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -243,7 +243,7 @@ async def update_paper(
     paper_id: uuid.UUID,
     paper_update: schemas_ph.PaperUpdate,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PHPermissions.manage_ph]),
+        is_user_token_allowed_to([PHPermissions.manage_ph]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -268,7 +268,7 @@ async def update_paper(
 async def delete_paper(
     paper_id: uuid.UUID,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PHPermissions.manage_ph]),
+        is_user_token_allowed_to([PHPermissions.manage_ph]),
     ),
     db: AsyncSession = Depends(get_db),
 ):

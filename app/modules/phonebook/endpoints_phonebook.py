@@ -5,7 +5,10 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_admin, is_user_allowed_to
+from app.core.auth.dependencies_auth import (
+    is_user_admin_token,
+    is_user_token_allowed_to,
+)
 from app.core.groups import cruds_groups, models_groups
 from app.core.groups.groups_type import AccountType
 from app.core.permissions.cruds_permissions import get_permissions_by_permission_name
@@ -70,7 +73,7 @@ async def has_association_groupement_manager_rights(
 async def get_all_associations(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
 ):
     """
@@ -87,7 +90,7 @@ async def get_all_associations(
 async def get_all_role_tags(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
 ):
     """
@@ -104,7 +107,7 @@ async def get_all_role_tags(
 )
 async def get_all_groupements(
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -122,7 +125,7 @@ async def get_all_groupements(
 async def create_groupement(
     groupement_base: schemas_phonebook.AssociationGroupementBase,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.manage_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.manage_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -156,7 +159,7 @@ async def update_groupement(
     groupement_id: uuid.UUID,
     groupement_edit: schemas_phonebook.AssociationGroupementBase,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.manage_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.manage_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -197,7 +200,7 @@ async def update_groupement(
 async def delete_groupement(
     groupement_id: uuid.UUID,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.manage_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.manage_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -225,7 +228,7 @@ async def create_association(
     association: schemas_phonebook.AssociationBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
 ):
     """
@@ -273,7 +276,7 @@ async def update_association(
     association_id: str,
     association_edit: schemas_phonebook.AssociationEdit,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -319,7 +322,7 @@ async def update_association(
 async def update_association_groups(
     association_id: str,
     association_groups_edit: schemas_phonebook.AssociationGroupsEdit,
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -339,7 +342,7 @@ async def update_association_groups(
 async def deactivate_association(
     association_id: str,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -372,7 +375,7 @@ async def delete_association(
     association_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
 ):
     """
@@ -412,7 +415,7 @@ async def delete_association(
 async def get_association_members(
     association_id: str,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -450,7 +453,7 @@ async def get_association_members_by_mandate_year(
     association_id: str,
     mandate_year: int,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -491,7 +494,7 @@ async def get_member_details(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
 ):
     """Return MemberComplete for given user_id."""
@@ -517,7 +520,7 @@ async def get_member_details(
 async def create_membership(
     membership: schemas_phonebook.MembershipBase,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -628,7 +631,7 @@ async def update_membership(
     updated_membership: schemas_phonebook.MembershipEdit,
     membership_id: str,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -707,7 +710,7 @@ async def update_membership(
 async def delete_membership(
     membership_id: str,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -768,7 +771,7 @@ async def create_association_logo(
     association_id: str,
     image: UploadFile,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -821,7 +824,7 @@ async def read_association_logo(
     association_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([PhonebookPermissions.access_phonebook]),
+        is_user_token_allowed_to([PhonebookPermissions.access_phonebook]),
     ),
 ) -> FileResponse:
     """

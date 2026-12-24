@@ -12,7 +12,7 @@ from app.core.associations.dependencies_associations import (
     is_user_member_of_an_association,
 )
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_allowed_to
+from app.core.auth.dependencies_auth import is_user_token_allowed_to
 from app.core.feed import utils_feed
 from app.core.groups.groups_type import AccountType
 from app.core.notification.schemas_notification import Message
@@ -72,7 +72,7 @@ module = Module(
 async def get_events(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.manage_events]),
+        is_user_token_allowed_to([CalendarPermissions.manage_events]),
     ),
 ):
     """Get all events from the database."""
@@ -87,7 +87,7 @@ async def get_events(
 async def get_confirmed_events(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.access_calendar]),
+        is_user_token_allowed_to([CalendarPermissions.access_calendar]),
     ),
 ):
     """
@@ -129,7 +129,7 @@ async def get_event_by_id(
     event_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.access_calendar]),
+        is_user_token_allowed_to([CalendarPermissions.access_calendar]),
     ),
 ):
     """
@@ -170,7 +170,7 @@ async def get_event_ticket_url(
     event_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.access_calendar]),
+        is_user_token_allowed_to([CalendarPermissions.access_calendar]),
     ),
 ):
     event = await cruds_calendar.get_event(db=db, event_id=event_id)
@@ -197,7 +197,7 @@ async def get_event_image(
     event_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.access_calendar]),
+        is_user_token_allowed_to([CalendarPermissions.access_calendar]),
     ),
 ):
     """
@@ -240,7 +240,7 @@ async def create_event_image(
     event_id: uuid.UUID,
     image: UploadFile,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.access_calendar]),
+        is_user_token_allowed_to([CalendarPermissions.access_calendar]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -295,7 +295,7 @@ async def add_event(
     event: schemas_calendar.EventBaseCreation,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.access_calendar]),
+        is_user_token_allowed_to([CalendarPermissions.access_calendar]),
     ),
     settings: Settings = Depends(get_settings),
     notification_tool: NotificationTool = Depends(get_notification_tool),
@@ -424,7 +424,7 @@ async def edit_event(
     event_edit: schemas_calendar.EventEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.access_calendar]),
+        is_user_token_allowed_to([CalendarPermissions.access_calendar]),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
 ):
@@ -552,7 +552,7 @@ async def confirm_event(
     decision: Decision,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.manage_events]),
+        is_user_token_allowed_to([CalendarPermissions.manage_events]),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
     notification_manager: NotificationManager = Depends(get_notification_manager),
@@ -637,7 +637,7 @@ async def delete_event(
     event_id,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.access_calendar]),
+        is_user_token_allowed_to([CalendarPermissions.access_calendar]),
     ),
     settings: Settings = Depends(get_settings),
 ):
@@ -699,7 +699,7 @@ async def get_ical_url(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.access_calendar]),
+        is_user_token_allowed_to([CalendarPermissions.access_calendar]),
     ),
 ):
     """
@@ -733,7 +733,7 @@ async def get_ical_url(
 async def recreate_ical_file(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CalendarPermissions.create_ical]),
+        is_user_token_allowed_to([CalendarPermissions.create_ical]),
     ),
     settings: Settings = Depends(get_settings),
 ):

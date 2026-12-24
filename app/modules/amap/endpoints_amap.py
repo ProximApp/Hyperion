@@ -7,7 +7,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_allowed_to
+from app.core.auth.dependencies_auth import is_user_token_allowed_to
 from app.core.groups.groups_type import AccountType
 from app.core.notification.schemas_notification import Message, Topic
 from app.core.permissions.type_permissions import ModulePermissions
@@ -63,7 +63,7 @@ hyperion_amap_logger = logging.getLogger("hyperion.amap")
 async def get_products(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -83,7 +83,7 @@ async def create_product(
     product: schemas_amap.ProductSimple,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -105,7 +105,7 @@ async def get_product_by_id(
     product_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.access_amap]),
+        is_user_token_allowed_to([AmapPermissions.access_amap]),
     ),
 ):
     """
@@ -128,7 +128,7 @@ async def edit_product(
     product_update: schemas_amap.ProductEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -156,7 +156,7 @@ async def delete_product(
     product_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -186,7 +186,7 @@ async def delete_product(
 async def get_deliveries(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.access_amap]),
+        is_user_token_allowed_to([AmapPermissions.access_amap]),
     ),
 ):
     """
@@ -204,7 +204,7 @@ async def create_delivery(
     delivery: schemas_amap.DeliveryBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -230,7 +230,7 @@ async def delete_delivery(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -261,7 +261,7 @@ async def edit_delivery(
     delivery: schemas_amap.DeliveryUpdate,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -292,7 +292,7 @@ async def add_product_to_delivery(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -326,7 +326,7 @@ async def remove_product_from_delivery(
     products_ids: schemas_amap.DeliveryProductsUpdate,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -360,7 +360,7 @@ async def get_orders_from_delivery(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.TokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -403,7 +403,7 @@ async def get_order_by_id(
     order_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -458,7 +458,7 @@ async def add_order_to_delievery(
     db: AsyncSession = Depends(get_db),
     redis_client: Redis | None = Depends(get_redis_client),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.access_amap]),
+        is_user_token_allowed_to([AmapPermissions.access_amap]),
     ),
     request_id: str = Depends(get_request_id),
 ):
@@ -611,7 +611,7 @@ async def edit_order_from_delivery(
     db: AsyncSession = Depends(get_db),
     redis_client: Redis | None = Depends(get_redis_client),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.access_amap]),
+        is_user_token_allowed_to([AmapPermissions.access_amap]),
     ),
     request_id: str = Depends(get_request_id),
 ):
@@ -735,7 +735,7 @@ async def remove_order(
     db: AsyncSession = Depends(get_db),
     redis_client: Redis | None = Depends(get_redis_client),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.access_amap]),
+        is_user_token_allowed_to([AmapPermissions.access_amap]),
     ),
     request_id: str = Depends(get_request_id),
 ):
@@ -811,7 +811,7 @@ async def open_ordering_of_delivery(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
 ):
@@ -846,7 +846,7 @@ async def lock_delivery(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     delivery = await cruds_amap.get_delivery_by_id(db=db, delivery_id=delivery_id)
@@ -869,7 +869,7 @@ async def mark_delivery_as_delivered(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     delivery = await cruds_amap.get_delivery_by_id(db=db, delivery_id=delivery_id)
@@ -892,7 +892,7 @@ async def archive_of_delivery(
     delivery_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     delivery = await cruds_amap.get_delivery_by_id(db=db, delivery_id=delivery_id)
@@ -916,7 +916,7 @@ async def archive_of_delivery(
 async def get_users_cash(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """
@@ -936,7 +936,7 @@ async def get_cash_by_id(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.access_amap]),
+        is_user_token_allowed_to([AmapPermissions.access_amap]),
     ),
 ):
     """
@@ -982,7 +982,7 @@ async def create_cash_of_user(
     cash: schemas_amap.CashEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
     request_id: str = Depends(get_request_id),
     notification_tool: NotificationTool = Depends(get_notification_tool),
@@ -1048,7 +1048,7 @@ async def edit_cash_by_id(
     balance: schemas_amap.CashEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
     request_id: str = Depends(get_request_id),
 ):
@@ -1085,7 +1085,7 @@ async def get_orders_of_user(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.access_amap]),
+        is_user_token_allowed_to([AmapPermissions.access_amap]),
     ),
 ):
     """
@@ -1156,7 +1156,7 @@ async def get_orders_of_user(
 async def get_information(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.access_amap]),
+        is_user_token_allowed_to([AmapPermissions.access_amap]),
     ),
 ):
     """
@@ -1182,7 +1182,7 @@ async def edit_information(
     edit_information: schemas_amap.InformationEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AmapPermissions.manage_amap]),
+        is_user_token_allowed_to([AmapPermissions.manage_amap]),
     ),
 ):
     """

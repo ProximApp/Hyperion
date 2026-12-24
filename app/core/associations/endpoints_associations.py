@@ -10,7 +10,7 @@ from app.core.associations import (
     schemas_associations,
 )
 from app.core.associations.factory_associations import AssociationsFactory
-from app.core.auth.dependencies_auth import is_user_admin, is_user_token
+from app.core.auth.dependencies_auth import is_user_admin_token, is_user_token
 from app.core.users import models_users
 from app.dependencies import get_db
 from app.types.content_type import ContentType
@@ -78,7 +78,7 @@ async def read_associations_me(
 async def create_association(
     association: schemas_associations.AssociationBase,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_admin()),
+    user: models_users.CoreUser = Depends(is_user_admin_token()),
 ):
     """
     Create a new association
@@ -115,7 +115,7 @@ async def update_association(
     association_id: uuid.UUID,
     association_update: schemas_associations.AssociationUpdate,
     db: AsyncSession = Depends(get_db),
-    user=Depends(is_user_admin()),
+    user=Depends(is_user_admin_token()),
 ):
     """
     Update the name or the description of a association.
@@ -158,7 +158,7 @@ async def create_association_logo(
     association_id: uuid.UUID,
     image: UploadFile,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_admin()),
+    user: models_users.CoreUser = Depends(is_user_admin_token()),
 ):
     """
     Upload a logo for an association

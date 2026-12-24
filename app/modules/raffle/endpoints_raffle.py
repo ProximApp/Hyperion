@@ -7,7 +7,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_allowed_to
+from app.core.auth.dependencies_auth import is_user_token_allowed_to
 from app.core.groups import cruds_groups
 from app.core.groups.groups_type import AccountType
 from app.core.permissions.type_permissions import ModulePermissions
@@ -54,7 +54,7 @@ hyperion_raffle_logger = logging.getLogger("hyperion.raffle")
 async def get_raffle(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -72,7 +72,7 @@ async def create_raffle(
     raffle: schemas_raffle.RaffleBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.manage_raffle]),
+        is_user_token_allowed_to([RafflePermissions.manage_raffle]),
     ),
 ):
     """
@@ -98,7 +98,7 @@ async def edit_raffle(
     raffle_update: schemas_raffle.RaffleEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -138,7 +138,7 @@ async def delete_raffle(
     raffle_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -174,7 +174,7 @@ async def get_raffles_by_group_id(
     group_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -192,7 +192,7 @@ async def get_raffle_stats(
     raffle_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """Return the number of ticket sold and the total amount recollected for a raffle"""
@@ -223,7 +223,7 @@ async def create_current_raffle_logo(
     raffle_id: str,
     image: UploadFile,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
     request_id: str = Depends(get_request_id),
     db: AsyncSession = Depends(get_db),
@@ -274,7 +274,7 @@ async def create_current_raffle_logo(
 async def read_raffle_logo(
     raffle_id: str,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -300,7 +300,7 @@ async def read_raffle_logo(
 async def get_pack_tickets(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -318,7 +318,7 @@ async def create_packticket(
     packticket: schemas_raffle.PackTicketBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -353,7 +353,7 @@ async def edit_packticket(
     packticket_update: schemas_raffle.PackTicketEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -401,7 +401,7 @@ async def delete_packticket(
     packticket_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -439,7 +439,7 @@ async def get_pack_tickets_by_raffle_id(
     raffle_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -456,7 +456,7 @@ async def get_pack_tickets_by_raffle_id(
 async def get_tickets(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.manage_raffle]),
+        is_user_token_allowed_to([RafflePermissions.manage_raffle]),
     ),
 ):
     """
@@ -477,7 +477,7 @@ async def buy_ticket(
     db: AsyncSession = Depends(get_db),
     redis_client: Redis | None = Depends(get_redis_client),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     request_id: str = Depends(get_request_id),
@@ -560,7 +560,7 @@ async def get_tickets_by_userid(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -593,7 +593,7 @@ async def get_tickets_by_raffleid(
     raffle_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -629,7 +629,7 @@ async def get_tickets_by_raffleid(
 async def get_prizes(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -647,7 +647,7 @@ async def create_prize(
     prize: schemas_raffle.PrizeBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -685,7 +685,7 @@ async def edit_prize(
     prize_update: schemas_raffle.PrizeEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -726,7 +726,7 @@ async def delete_prize(
     prize_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -762,7 +762,7 @@ async def get_prizes_by_raffleid(
     raffle_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -781,7 +781,7 @@ async def create_prize_picture(
     prize_id: str,
     image: UploadFile,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
     request_id: str = Depends(get_request_id),
     db: AsyncSession = Depends(get_db),
@@ -836,7 +836,7 @@ async def create_prize_picture(
 async def read_prize_logo(
     prize_id: str,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -862,7 +862,7 @@ async def read_prize_logo(
 async def get_users_cash(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.manage_cash]),
+        is_user_token_allowed_to([RafflePermissions.manage_cash]),
     ),
 ):
     """
@@ -882,7 +882,7 @@ async def get_cash_by_id(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -932,7 +932,7 @@ async def create_cash_of_user(
     cash: schemas_raffle.CashEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.manage_cash]),
+        is_user_token_allowed_to([RafflePermissions.manage_cash]),
     ),
 ):
     """
@@ -976,7 +976,7 @@ async def edit_cash_by_id(
     balance: schemas_raffle.CashEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.manage_cash]),
+        is_user_token_allowed_to([RafflePermissions.manage_cash]),
     ),
     redis_client: Redis = Depends(get_redis_client),
 ):
@@ -1025,7 +1025,7 @@ async def draw_winner(
     prize_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     prize = await cruds_raffle.get_prize_by_id(db=db, prize_id=prize_id)
@@ -1068,7 +1068,7 @@ async def open_raffle(
     raffle_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """
@@ -1108,7 +1108,7 @@ async def lock_raffle(
     raffle_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RafflePermissions.access_raffle]),
+        is_user_token_allowed_to([RafflePermissions.access_raffle]),
     ),
 ):
     """

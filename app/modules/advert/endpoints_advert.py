@@ -12,7 +12,7 @@ from app.core.associations.dependencies_associations import (
 )
 from app.core.auth import schemas_auth
 from app.core.auth.dependencies_auth import (
-    is_user_allowed_to,
+    is_user_token_allowed_to,
 )
 from app.core.feed.utils_feed import create_feed_news
 from app.core.groups.groups_type import AccountType
@@ -57,7 +57,7 @@ async def read_adverts(
     advertisers: list[uuid.UUID] = Query(default=[]),
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AdvertPermissions.access_adverts]),
+        is_user_token_allowed_to([AdvertPermissions.access_adverts]),
     ),
 ):
     """
@@ -83,7 +83,7 @@ async def read_advert(
     advert_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AdvertPermissions.access_adverts]),
+        is_user_token_allowed_to([AdvertPermissions.access_adverts]),
     ),
 ):
     """
@@ -104,7 +104,7 @@ async def create_advert(
     advert: schemas_advert.AdvertBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AdvertPermissions.access_adverts]),
+        is_user_token_allowed_to([AdvertPermissions.access_adverts]),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
     notification_manager: NotificationManager = Depends(get_notification_manager),
@@ -209,7 +209,7 @@ async def update_advert(
     advert_update: schemas_advert.AdvertUpdate,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AdvertPermissions.access_adverts]),
+        is_user_token_allowed_to([AdvertPermissions.access_adverts]),
     ),
 ):
     """
@@ -249,7 +249,7 @@ async def delete_advert(
     advert_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AdvertPermissions.access_adverts]),
+        is_user_token_allowed_to([AdvertPermissions.access_adverts]),
     ),
 ):
     """
@@ -287,7 +287,7 @@ async def read_advert_image(
     advert_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AdvertPermissions.access_adverts]),
+        is_user_token_allowed_to([AdvertPermissions.access_adverts]),
     ),
 ):
     """
@@ -317,7 +317,7 @@ async def create_advert_image(
     advert_id: uuid.UUID,
     image: UploadFile,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([AdvertPermissions.access_adverts]),
+        is_user_token_allowed_to([AdvertPermissions.access_adverts]),
     ),
     db: AsyncSession = Depends(get_db),
 ):

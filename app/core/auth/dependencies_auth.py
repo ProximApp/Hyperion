@@ -148,7 +148,7 @@ def is_user_token(
     return filter_token
 
 
-def is_user_admin() -> Callable[
+def is_user_admin_token() -> Callable[
     [schemas_auth.FunctionalTokenData],
     schemas_auth.FunctionalTokenData,
 ]:
@@ -174,7 +174,7 @@ def is_user_admin() -> Callable[
     return is_user_in
 
 
-def is_user_super_admin() -> Callable[
+def is_user_super_admin_token() -> Callable[
     [schemas_auth.FunctionalTokenData],
     schemas_auth.FunctionalTokenData,
 ]:
@@ -195,7 +195,7 @@ def is_user_super_admin() -> Callable[
     return _is_super_admin
 
 
-def is_user_allowed_to(
+def is_user_token_allowed_to(
     permissions_name: list[ModulePermissions],
 ) -> Callable[
     [schemas_auth.FunctionalTokenData, AsyncSession],

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth.dependencies_auth import is_user_allowed_to
+from app.core.auth.dependencies_auth import is_user_token_allowed_to
 from app.core.feed import cruds_feed, schemas_feed
 from app.core.feed.permissions_feed import FeedPermissions
 from app.core.feed.types_feed import NewsStatus, OrderBy
@@ -54,7 +54,7 @@ async def get_published_news(
     ),
     db: AsyncSession = Depends(get_db),
     user: models_users.CoreUser = Depends(
-        is_user_allowed_to([FeedPermissions.access_feed]),
+        is_user_token_allowed_to([FeedPermissions.access_feed]),
     ),
 ):
     """
@@ -91,7 +91,7 @@ async def get_news_image(
     news_id: UUID,
     db: AsyncSession = Depends(get_db),
     user: models_users.CoreUser = Depends(
-        is_user_allowed_to([FeedPermissions.access_feed]),
+        is_user_token_allowed_to([FeedPermissions.access_feed]),
     ),
 ):
     """
@@ -120,7 +120,7 @@ async def get_news_image(
 async def get_admin_news(
     db: AsyncSession = Depends(get_db),
     user: models_users.CoreUser = Depends(
-        is_user_allowed_to([FeedPermissions.manage_feed]),
+        is_user_token_allowed_to([FeedPermissions.manage_feed]),
     ),
 ):
     """
@@ -140,7 +140,7 @@ async def approve_news(
     news_id: UUID,
     db: AsyncSession = Depends(get_db),
     user: models_users.CoreUser = Depends(
-        is_user_allowed_to([FeedPermissions.manage_feed]),
+        is_user_token_allowed_to([FeedPermissions.manage_feed]),
     ),
 ):
     """
@@ -164,7 +164,7 @@ async def reject_news(
     news_id: UUID,
     db: AsyncSession = Depends(get_db),
     user: models_users.CoreUser = Depends(
-        is_user_allowed_to([FeedPermissions.manage_feed]),
+        is_user_token_allowed_to([FeedPermissions.manage_feed]),
     ),
 ):
     """

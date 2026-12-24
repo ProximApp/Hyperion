@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_allowed_to
+from app.core.auth.dependencies_auth import is_user_token_allowed_to
 from app.core.checkout.payment_tool import CheckoutTool
 from app.core.checkout.types_checkout import HelloAssoConfigName
 from app.core.groups.groups_type import AccountType
@@ -72,7 +72,7 @@ async def get_participant_by_id(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -98,7 +98,7 @@ async def get_participant_by_id(
 async def create_participant(
     participant: schemas_raid.RaidParticipantBase,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     db: AsyncSession = Depends(get_db),
@@ -135,7 +135,7 @@ async def update_participant(
     participant_id: str,
     participant: schemas_raid.RaidParticipantUpdate,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -243,7 +243,7 @@ async def update_participant(
 async def create_team(
     team: schemas_raid.RaidTeamBase,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -280,7 +280,7 @@ async def get_team_by_participant_id(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -308,7 +308,7 @@ async def get_team_by_participant_id(
 async def get_all_teams(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -326,7 +326,7 @@ async def get_team_by_id(
     team_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -344,7 +344,7 @@ async def update_team(
     team: schemas_raid.RaidTeamUpdate,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -366,7 +366,7 @@ async def delete_team(
     team_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -386,7 +386,7 @@ async def delete_team(
 async def delete_all_teams(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -413,7 +413,7 @@ async def upload_document(
     document_type: DocumentType,
     file: UploadFile,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -471,7 +471,7 @@ async def read_document(
     document_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -524,7 +524,7 @@ async def validate_document(
     validation: DocumentValidation,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -543,7 +543,7 @@ async def set_security_file(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -601,7 +601,7 @@ async def confirm_payment(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -618,7 +618,7 @@ async def confirm_t_shirt_payment(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -642,7 +642,7 @@ async def validate_attestation_on_honour(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -662,7 +662,7 @@ async def create_invite_token(
     team_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -698,7 +698,7 @@ async def join_team(
     token: str,
     db: AsyncSession = Depends(get_db),
     user_token: schemas_auth.TokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -747,7 +747,7 @@ async def kick_team_member(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -784,7 +784,7 @@ async def merge_teams(
     team2_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -833,7 +833,7 @@ async def merge_teams(
 async def get_raid_information(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -850,7 +850,7 @@ async def update_raid_information(
     raid_information: coredata_raid.RaidInformation,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -880,7 +880,7 @@ async def update_drive_folders(
     drive_folders: schemas_raid.RaidDriveFoldersCreation,
     db: AsyncSession = Depends(get_db),
     user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -903,7 +903,7 @@ async def update_drive_folders(
 async def get_drive_folders(
     db: AsyncSession = Depends(get_db),
     user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -920,7 +920,7 @@ async def get_drive_folders(
 async def get_raid_price(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -937,7 +937,7 @@ async def update_raid_price(
     raid_price: coredata_raid.RaidPrice,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -954,7 +954,7 @@ async def update_raid_price(
 async def get_payment_url(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
     user: models_users.CoreUser = Depends(get_request_user()),
     checkout_tool: CheckoutTool = Depends(get_checkout_tool(HelloAssoConfigName.RAID)),
@@ -1011,7 +1011,7 @@ async def get_payment_url(
 async def download_security_files_zip(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -1036,7 +1036,7 @@ async def download_security_files_zip(
 async def download_team_files_zip(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
