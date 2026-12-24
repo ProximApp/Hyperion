@@ -207,3 +207,4 @@ show_missing = true
 all = "error"
 missing-override-decorator = "ignore"
 dynamic-function-decorator-return = "ignore"
+deprecated = "warn"
