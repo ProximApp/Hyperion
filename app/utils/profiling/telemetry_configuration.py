@@ -22,38 +22,40 @@ def configure_telemetry(
     if settings is None or not settings.profiling_enabled:
         return None, None
 
-    endpoint = settings.otel_exporter_otlp_endpoint.rstrip("/")
-
     resource = Resource.create(
         {
             SERVICE_NAME: settings.otel_service_name,
         },
     )
 
+    tracer_provider = None
+    meter_provider = None
+
     # Tracing
-    tracer_provider = TracerProvider(resource=resource)
+    if not settings.otel_tracer_otlp_endpoint:
+        tracer_provider = TracerProvider(resource=resource)
 
-    span_exporter = OTLPSpanExporter(
-        endpoint=f"{endpoint}/v1/traces",
-    )
+        span_exporter = OTLPSpanExporter(
+            endpoint=settings.otel_tracer_otlp_endpoint,
+        )
 
-    tracer_provider.add_span_processor(BatchSpanProcessor(span_exporter))
+        tracer_provider.add_span_processor(BatchSpanProcessor(span_exporter))
+        trace.set_tracer_provider(tracer_provider)
 
     # Metrics
-    metric_exporter = OTLPMetricExporter(
-        endpoint=f"{endpoint}/v1/metrics",
-    )
+    if not settings.otel_meter_otlp_endpoint:
+        metric_exporter = OTLPMetricExporter(
+            endpoint=settings.otel_meter_otlp_endpoint,
+        )
 
-    metric_reader = PeriodicExportingMetricReader(
-        metric_exporter,
-    )
+        metric_reader = PeriodicExportingMetricReader(
+            metric_exporter,
+        )
 
-    meter_provider = MeterProvider(
-        resource=resource,
-        metric_readers=[metric_reader],
-    )
-
-    metrics.set_meter_provider(meter_provider)
-    trace.set_tracer_provider(tracer_provider)
+        meter_provider = MeterProvider(
+            resource=resource,
+            metric_readers=[metric_reader],
+        )
+        metrics.set_meter_provider(meter_provider)
 
     return tracer_provider, meter_provider

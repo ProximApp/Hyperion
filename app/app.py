@@ -729,7 +729,7 @@ def get_application(settings: Settings, drop_db: bool = False) -> FastAPI:
 
     telemetry_config: TelemetryConfig = {
         "tracer_provider": tracer_provider,
-        # "meter_provider": meter_provider,
+        "meter_provider": meter_provider,
     }
 
     # Creating a lifespan which will be called when the application starts then shuts down

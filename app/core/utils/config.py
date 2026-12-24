@@ -104,7 +104,8 @@ class UserDemoFactoryConfig(BaseModel):
 class ProfilingSettings(BaseModel):
     profiling_enabled: bool
     otel_service_name: str
-    otel_exporter_otlp_endpoint: str
+    otel_tracer_otlp_endpoint: str
+    otel_meter_otlp_endpoint: str
 
 
 class Settings(BaseSettings):
