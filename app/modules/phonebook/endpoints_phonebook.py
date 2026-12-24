@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
 from app.core.auth.dependencies_auth import (
-    is_user_admin_token,
+    is_user_token_admin,
     is_user_token_allowed_to,
 )
 from app.core.groups import cruds_groups, models_groups
@@ -322,7 +322,7 @@ async def update_association(
 async def update_association_groups(
     association_id: str,
     association_groups_edit: schemas_phonebook.AssociationGroupsEdit,
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
     db: AsyncSession = Depends(get_db),
 ):
     """

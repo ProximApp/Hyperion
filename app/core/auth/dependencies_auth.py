@@ -148,7 +148,7 @@ def is_user_token(
     return filter_token
 
 
-def is_user_admin_token() -> Callable[
+def is_user_token_admin() -> Callable[
     [schemas_auth.FunctionalTokenData],
     schemas_auth.FunctionalTokenData,
 ]:
@@ -160,7 +160,7 @@ def is_user_admin_token() -> Callable[
         * return the corresponding user `models_users.CoreUser` object
     """
 
-    def is_user_in(
+    def is_user_token_admin(
         token: schemas_auth.FunctionalTokenData = Depends(
             is_user_token(included_groups=[GroupType.admin]),
         ),
@@ -171,10 +171,10 @@ def is_user_admin_token() -> Callable[
 
         return token
 
-    return is_user_in
+    return is_user_token_admin
 
 
-def is_user_super_admin_token() -> Callable[
+def is_user_token_super_admin() -> Callable[
     [schemas_auth.FunctionalTokenData],
     schemas_auth.FunctionalTokenData,
 ]:
@@ -185,14 +185,14 @@ def is_user_super_admin_token() -> Callable[
         * return the corresponding user `models_users.CoreUser` object
     """
 
-    def _is_super_admin(
+    def _is_super_admin_token(
         token: schemas_auth.FunctionalTokenData = Depends(
             is_user_token(super_admin_only=True),
         ),
     ) -> schemas_auth.FunctionalTokenData:
         return token
 
-    return _is_super_admin
+    return _is_super_admin_token
 
 
 def is_user_token_allowed_to(
@@ -202,7 +202,7 @@ def is_user_token_allowed_to(
     Coroutine[Any, Any, schemas_auth.FunctionalTokenData],
 ]:
 
-    async def _is_user_allowed_to(
+    async def _is_user_token_allowed_to(
         token: schemas_auth.FunctionalTokenData = Depends(
             get_token_with_scopes([[ScopeType.API]]),
         ),
@@ -221,4 +221,4 @@ def is_user_token_allowed_to(
 
         return token
 
-    return _is_user_allowed_to
+    return _is_user_token_allowed_to
