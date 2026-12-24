@@ -1,5 +1,6 @@
 """File defining the Metadata. And the basic functions creating the database tables and calling the router"""
 
+import asyncio
 import logging
 import time
 import uuid
@@ -18,6 +19,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
+from fastapi.telemetry import TelemetryConfig
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
 from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
@@ -51,6 +55,8 @@ from app.types.sqlalchemy import Base
 from app.utils import initialization
 from app.utils.auth.providers import AuthPermissions
 from app.utils.communication.notifications import NotificationManager
+from app.utils.profiling.profiler import profile
+from app.utils.profiling.telemetry_configuration import configure_telemetry
 from app.utils.redis import limiter
 from app.utils.state import LifespanState
 
@@ -605,6 +611,7 @@ async def init_lifespan(
     app: FastAPI,
     settings: Settings,
     hyperion_error_logger: logging.Logger,
+    tracer_provider: TracerProvider | None,
     drop_db: bool,
 ) -> LifespanState:
     hyperion_error_logger.info("Startup: Initializing application")
@@ -618,6 +625,7 @@ async def init_lifespan(
         app=app,
         settings=settings,
         hyperion_error_logger=hyperion_error_logger,
+        tracer_provider=tracer_provider,
     )
 
     redis_client: Redis | None = app.dependency_overrides.get(
@@ -716,26 +724,46 @@ def get_application(settings: Settings, drop_db: bool = False) -> FastAPI:
     hyperion_security_logger = logging.getLogger("hyperion.security")
     hyperion_error_logger = logging.getLogger("hyperion.error")
 
+    # Create telemetry providers before FastAPI initialization
+    tracer_provider, meter_provider = configure_telemetry(settings.PROFILING_SETTINGS)
+
+    telemetry_config: TelemetryConfig = {
+        "tracer_provider": tracer_provider,
+        # "meter_provider": meter_provider,
+    }
+
     # Creating a lifespan which will be called when the application starts then shuts down
     # https://fastapi.tiangolo.com/advanced/events/
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[LifespanState]:
-        state = await init_lifespan(
-            app=app,
-            settings=settings,
-            hyperion_error_logger=hyperion_error_logger,
-            drop_db=drop_db,
-        )
+        try:
+            state = await init_lifespan(
+                app=app,
+                settings=settings,
+                hyperion_error_logger=hyperion_error_logger,
+                tracer_provider=tracer_provider,
+                drop_db=drop_db,
+            )
 
-        yield state
+            yield state
 
-        hyperion_error_logger.info("Shutting down")
-        await app.dependency_overrides.get(
-            disconnect_state,
-            disconnect_state,
-        )(
-            hyperion_error_logger=hyperion_error_logger,
-        )
+        finally:
+            hyperion_error_logger.info("Shutting down")
+
+            try:
+                await app.dependency_overrides.get(
+                    disconnect_state,
+                    disconnect_state,
+                )(
+                    hyperion_error_logger=hyperion_error_logger,
+                )
+            finally:
+                # OpenTelemetry SDK shutdown methods are synchronous
+                if tracer_provider is not None:
+                    await asyncio.to_thread(tracer_provider.shutdown)
+
+                if meter_provider is not None:
+                    await asyncio.to_thread(meter_provider.shutdown)
 
     # Initialize app
     app = FastAPI(
@@ -743,6 +771,7 @@ def get_application(settings: Settings, drop_db: bool = False) -> FastAPI:
         version=settings.HYPERION_VERSION,
         lifespan=lifespan,
         generate_unique_id_function=use_route_path_as_operation_id,
+        telemetry=telemetry_config,
     )
     if settings.ENABLE_PROMETHEUS_METRICS:
         Instrumentator().instrument(app).expose(app)
@@ -765,6 +794,7 @@ def get_application(settings: Settings, drop_db: bool = False) -> FastAPI:
     )
 
     @app.middleware("http")
+    @profile("logging_middleware")
     async def logging_middleware(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
