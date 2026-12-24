@@ -733,33 +733,31 @@ def get_application(settings: Settings, drop_db: bool = False) -> FastAPI:
     # https://fastapi.tiangolo.com/advanced/events/
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[LifespanState]:
+        state = await init_lifespan(
+            app=app,
+            settings=settings,
+            hyperion_error_logger=hyperion_error_logger,
+            tracer_provider=tracer_provider,
+            drop_db=drop_db,
+        )
+
+        yield state
+
+        hyperion_error_logger.info("Shutting down")
+        # We try disconnect gracefully as many resources as possible before shutting down
         try:
-            state = await init_lifespan(
-                app=app,
-                settings=settings,
+            await app.dependency_overrides.get(
+                disconnect_state,
+                disconnect_state,
+            )(
                 hyperion_error_logger=hyperion_error_logger,
-                tracer_provider=tracer_provider,
-                drop_db=drop_db,
             )
-
-            yield state
-
         finally:
-            hyperion_error_logger.info("Shutting down")
-            # We try disconnect gracefully as many resources as possible before shutting down
-            try:
-                await app.dependency_overrides.get(
-                    disconnect_state,
-                    disconnect_state,
-                )(
-                    hyperion_error_logger=hyperion_error_logger,
-                )
-            finally:
-                if tracer_provider is not None:
-                    await asyncio.to_thread(tracer_provider.shutdown)
+            if tracer_provider is not None:
+                await asyncio.to_thread(tracer_provider.shutdown)
 
-                if meter_provider is not None:
-                    await asyncio.to_thread(meter_provider.shutdown)
+            if meter_provider is not None:
+                await asyncio.to_thread(meter_provider.shutdown)
 
     # Initialize app
     app = FastAPI(
