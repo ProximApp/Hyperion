@@ -112,7 +112,7 @@ PROFILING_SETTINGS:
 #############
 
 USE_FACTORIES: True # if True and the database is empty, it will be seeded with mocked data
-
+FACTORIES_DEFAULT_PASSWORD: "password"
 # Configure demo users, to populate the db with your users
 # The Python-expected type is `list[UserDemoFactoryConfig]` where the class `UserDemoFactoryConfig` is from `app.core.utils.config`.
 # Thus, the following format should be used in yaml config files:
