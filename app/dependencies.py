@@ -494,7 +494,7 @@ def is_user(
             )
         return user
 
-    return is_user  # ty: ignore[unsound-return]
+    return is_user
 
 
 def is_user_a_member(
