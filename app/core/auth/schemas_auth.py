@@ -88,7 +88,7 @@ class AccessToken(BaseModel):
     token_type: Literal["bearer"]
 
 
-class TokenData(BaseModel):
+class SimpleTokenData(BaseModel):
     sub: str  # Subject: the user id
     iss: str | None = None
     aud: str | None = None
@@ -96,6 +96,9 @@ class TokenData(BaseModel):
     iat: datetime | None = None
     nonce: str | None = None
     scopes: str = ""
+
+
+class TokenData(SimpleTokenData):
     account_type: AccountType
     group_ids: list[str]
     super_admin: bool

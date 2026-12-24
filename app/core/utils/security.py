@@ -100,7 +100,7 @@ async def authenticate_user(
 
 def create_access_token(
     settings: "Settings",
-    data: schemas_auth.TokenData,
+    data: schemas_auth.SimpleTokenData,
     expires_delta: timedelta | None = None,
 ) -> str:
     """
@@ -122,7 +122,7 @@ def create_access_token(
 
 def create_access_token_RS256(
     settings: "Settings",
-    data: schemas_auth.TokenData,
+    data: schemas_auth.SimpleTokenData,
     additional_data: dict[str, Any] | None = None,
     expires_delta: timedelta | None = None,
 ) -> str:

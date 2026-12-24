@@ -123,7 +123,9 @@ async def search_users(
     includedGroups: list[str] = Query(default=[]),
     excludedGroups: list[str] = Query(default=[]),
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token(excluded_account_types=[AccountType.external]),
+    ),
 ):
     """
     Search for a user using Jaro_Winkler distance algorithm.

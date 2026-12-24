@@ -13,7 +13,6 @@ from app.core.permissions.type_permissions import ModulePermissions
 from app.core.utils import security
 from app.core.utils.config import Settings
 from app.dependencies import get_db, get_redis_client, get_request_id, get_settings
-from app.types.exceptions import TokenClassMismatchError
 from app.types.scopes_type import ScopeType
 from app.utils.auth import auth_utils
 
@@ -73,16 +72,10 @@ def get_token_with_scopes(
         The expected scopes are passed as list of list of scopes, each list of scopes is an "AND" condition, and the list of list of scopes is an "OR" condition.
         """
 
-        token = auth_utils.get_token_with_scopes(
+        return auth_utils.get_token_with_scopes(
             scopes=scopes,
             token_data=token_data,
         )
-        if not isinstance(token, schemas_auth.FunctionalTokenData):
-            raise TokenClassMismatchError(
-                type(token).__name__,
-                schemas_auth.FunctionalTokenData.__name__,
-            )
-        return token
 
     return get_current_token_data
 

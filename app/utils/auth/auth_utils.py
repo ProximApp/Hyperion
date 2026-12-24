@@ -1,4 +1,5 @@
 import logging
+from typing import TypeVar
 
 import jwt
 from fastapi import HTTPException, status
@@ -63,10 +64,19 @@ def get_token_data(
     return token_data
 
 
-def get_token_with_scopes(
+TokenDataType = TypeVar(
+    "TokenDataType",
+    schemas_auth.TokenData,
+    schemas_auth.FunctionalTokenData,
+)
+
+
+def get_token_with_scopes[
+    TokenDataType: (schemas_auth.TokenData, schemas_auth.FunctionalTokenData),
+](
     scopes: list[list[ScopeType]],
-    token_data: schemas_auth.TokenData,
-) -> schemas_auth.TokenData:
+    token_data: TokenDataType,
+) -> TokenDataType:
     """
     Dependency that makes sure the token is valid, contains the expected scopes and returns the corresponding user_id.
     The expected scopes are passed as list of list of scopes, each list of scopes is an "AND" condition, and the list of list of scopes is an "OR" condition.

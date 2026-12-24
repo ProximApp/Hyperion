@@ -17,7 +17,7 @@ from app.core.groups import cruds_groups
 from app.core.permissions import cruds_permissions, schemas_permissions
 from app.core.permissions.cruds_permissions import CACHE_KEY_PREFIX
 from app.core.permissions.factory_permissions import CorePermissionsFactory
-from app.core.users import models_users
+from app.core.users import schemas_users
 from app.core.users.dependencies_users import get_request_user
 from app.dependencies import get_db, get_redis_client
 from app.module import full_name_permissions_list, permissions_list
@@ -109,7 +109,7 @@ async def create_permission(
     | schemas_permissions.CoreAccountTypePermission,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(is_user_token_super_admin()),
-    user: models_users.CoreUser = Depends(get_request_user()),
+    user: schemas_users.CoreUser = Depends(get_request_user()),
     redis_client: Redis | None = Depends(get_redis_client),
 ):
     """
@@ -159,7 +159,7 @@ async def delete_permission(
     | schemas_permissions.CoreAccountTypePermission,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(is_user_token_super_admin()),
-    user: models_users.CoreUser = Depends(get_request_user()),
+    user: schemas_users.CoreUser = Depends(get_request_user()),
     redis_client: Redis | None = Depends(get_redis_client),
 ):
     """

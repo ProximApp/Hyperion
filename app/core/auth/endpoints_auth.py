@@ -1113,14 +1113,10 @@ async def create_response_body(
 
         # exp is set by the token creation function
         # aud=client_id as it's the client verify the id_token
-        id_token_data = schemas_auth.TokenData(
+        id_token_data = schemas_auth.SimpleTokenData(
             iss=settings.OIDC_ISSUER,
             sub=db_row.user_id,
             aud=client_id,
-            account_type=user.account_type,
-            group_ids=[group.id for group in user.groups],
-            super_admin=user.is_super_admin,
-            school_id=user.school_id,
         )
         if db_row.nonce is not None:
             # parameter for oidc only, required if provided by the client

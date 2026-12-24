@@ -26,7 +26,7 @@ from app.core.notification.schemas_notification import Message
 from app.core.permissions.type_permissions import ModulePermissions
 from app.core.tickets import cruds_tickets, schemas_tickets, utils_tickets
 from app.core.tickets.factory_tickets import TicketsFactory
-from app.core.users import models_users, schemas_users
+from app.core.users import schemas_users
 from app.core.users.cruds_users import get_user_by_email
 from app.core.users.dependencies_users import get_request_user
 from app.core.utils import security
@@ -188,7 +188,7 @@ async def create_checkout(
             [TicketsPermissions.access_tickets],
         ),
     ),
-    user: models_users.CoreUser = Depends(get_request_user()),
+    user: schemas_users.CoreUser = Depends(get_request_user()),
     db: AsyncSession = Depends(get_db),
     mypayment_tool: MyPaymentTool = Depends(get_mypayment_tool),
 ):
@@ -364,12 +364,12 @@ async def get_user_tickets(
 async def ticket_request_change_over(
     ticket_transfer: schemas_tickets.TicketChangeOverInvitation,
     background_tasks: BackgroundTasks,
-    receiver_token: schemas_auth.FunctionalTokenData = Depends(
+    giver_token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
             [TicketsPermissions.access_tickets],
         ),
     ),
-    user: models_users.CoreUser = Depends(get_request_user()),
+    user: schemas_users.CoreUser = Depends(get_request_user()),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
     mail_templates: calypsso.MailTemplates = Depends(get_mail_templates),
@@ -387,7 +387,7 @@ async def ticket_request_change_over(
     if ticket is None:
         raise HTTPException(404, "Ticket not found")
 
-    if ticket.user_id != receiver_token.user_id:
+    if ticket.user_id != giver_token.user_id:
         raise HTTPException(403, "User is not the owner of the ticket")
 
     event = await cruds_tickets.get_event_simple_by_id(
@@ -424,7 +424,7 @@ async def ticket_request_change_over(
     else:
         await cruds_tickets.create_ticket_change_over_invitation(
             ticket_id=ticket.id,
-            new_user_id=receiver_token.user_id,
+            new_user_id=receiver_user.id,
             token=token,
             db=db,
         )
