@@ -30,11 +30,8 @@ def is_competition_user() -> Callable[
     """
     Generate a dependency which will:
      * check the request header contain a valid JWT token
-     * make sure the token contain the given scopes
-     * return the corresponding user `models_users.CoreUser` object
+     * return the corresponding user `schemas_sport_competition.CompetitionUser` object
 
-    This endpoint allows to require scopes other than the API scope. This should only be used by the auth endpoints.
-    To restrict an endpoint from the API, use `is_user_in`.
     """
 
     async def get_user_from_user_id(
