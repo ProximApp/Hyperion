@@ -3773,8 +3773,7 @@ async def test_accept_request_with_negative_total(
         headers={"Authorization": f"Bearer {ecl_user_access_token}"},
         json=validation.model_dump(mode="json"),
     )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Request total must be strictly positive"
+    assert response.status_code == 422
 
 
 async def test_accept_request_with_inexistant_wallet_device(
