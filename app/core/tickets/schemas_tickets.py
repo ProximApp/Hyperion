@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import (
     BaseModel,
     Field,
+    PositiveInt,
     field_validator,
 )
 
@@ -127,14 +128,8 @@ class QuestionAdmin(Question):
 class QuestionCreate(BaseModel):
     question: str
     answer_type: AnswerType
-    price: int | None = None
+    price: PositiveInt | None = None
     required: bool
-
-    @field_validator("price")
-    def null_or_positive(cls, v: int | None) -> int | None:
-        if v is not None and v < 0:
-            raise ValueError("Price must be positive")  # noqa: TRY003
-        return v
 
 
 class QuestionUpdate(BaseModel):
@@ -142,15 +137,9 @@ class QuestionUpdate(BaseModel):
     # answer_type can not be updated if there are already answers for this question
     answer_type: AnswerType | None = None
     # price can not be updated if there are already answers for this question
-    price: int | None = None
+    price: PositiveInt | None = None
     required: bool | None = None
     disabled: bool | None = None
-
-    @field_validator("price")
-    def null_or_positive(cls, v: int | None) -> int | None:
-        if v is not None and v < 0:
-            raise ValueError("Price must be positive")  # noqa: TRY003
-        return v
 
 
 class EventSimple(BaseModel):
