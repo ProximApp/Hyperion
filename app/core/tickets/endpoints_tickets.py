@@ -1357,7 +1357,10 @@ async def get_event_tickets_csv(
     )
     for question in questions:
         question_ids.append(question.id)
-        csv_headers.append(f"Question: {question.question} ({question.price})")
+        header = f"Question: {question.question}"
+        if question.price:
+            header += f" ({question.price / 100:.2f}€)"
+        csv_headers.append(header)
 
     # Write csv_headers
     writer.writerow(csv_headers)
@@ -1405,7 +1408,8 @@ async def get_event_tickets_csv(
         "Content-Disposition": f'attachment; filename="{filename}"',
     }
     return Response(
-        csv_content,
+        # Excel needs the byte order mark to read the file as UTF-8
+        csv_content.encode("utf-8-sig"),
         headers=headers,
         media_type="text/csv; charset=utf-8",
     )

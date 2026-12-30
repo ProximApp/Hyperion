@@ -3159,7 +3159,7 @@ async def test_get_event_tickets_csv_escapes_formulas(client: TestClient):
     event = await add_event(
         questions=[
             (AnswerType.TEXT, None, False, False),
-            (AnswerType.NUMBER, None, False, False),
+            (AnswerType.NUMBER, 150, False, False),
         ],
     )
     buyer = await create_user_with_groups(groups=[], name="@name", firstname="+name")
@@ -3193,7 +3193,17 @@ async def test_get_event_tickets_csv_escapes_formulas(client: TestClient):
     )
 
     assert response.status_code == 200
-    headers, row = csv.reader(StringIO(response.text), delimiter=";")
+    # The byte order mark allows Excel to read the file as UTF-8
+    assert response.content.startswith(b"\xef\xbb\xbf")
+    headers, row = csv.reader(
+        StringIO(response.content.decode("utf-8-sig")),
+        delimiter=";",
+    )
+    assert headers[0] == "Ticket ID"
+    assert sorted(headers[-2:]) == [
+        "Question: Test Question",
+        "Question: Test Question (1.50€)",
+    ]
     ticket = dict(zip(headers, row, strict=False))
     assert ticket["User Name"] == "'@name"
     assert ticket["User Firstname"] == "'+name"
