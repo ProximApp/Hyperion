@@ -283,10 +283,16 @@ def get_notification_tool(
 
 
 @lru_cache
-def get_checkout_tool(
+def get_optional_checkout_tool(
     name: HelloAssoConfigName,
-) -> Callable[[], CheckoutTool]:
-    def get_payment_tool() -> CheckoutTool:
+) -> Callable[[], CheckoutTool | None]:
+    """
+    Dependency that returns the checkout tool, or None if HelloAsso is not configured.
+
+    It should be used by endpoints that may not need HelloAsso. Prefer `get_checkout_tool` otherwise.
+    """
+
+    def get_payment_tool() -> CheckoutTool | None:
         checkout_tools = GLOBAL_STATE["checkout_tools"]
         if name not in checkout_tools:
             hyperion_error_logger.warning(
@@ -295,17 +301,31 @@ def get_checkout_tool(
                     "config_name": name,
                 },
             )
-            raise PaymentToolCredentialsNotSetException
+            return None
 
         return checkout_tools[name]
 
     return get_payment_tool
 
 
+@lru_cache
+def get_checkout_tool(
+    name: HelloAssoConfigName,
+) -> Callable[[], CheckoutTool]:
+    def get_payment_tool() -> CheckoutTool:
+        checkout_tool = get_optional_checkout_tool(name)()
+        if checkout_tool is None:
+            raise PaymentToolCredentialsNotSetException
+
+        return checkout_tool
+
+    return get_payment_tool
+
+
 def get_mypayment_tool(
     db: AsyncSession = Depends(get_db),
-    checkout_tool: CheckoutTool = Depends(
-        get_checkout_tool(name=HelloAssoConfigName.MYPAYMENT),
+    checkout_tool: CheckoutTool | None = Depends(
+        get_optional_checkout_tool(name=HelloAssoConfigName.MYPAYMENT),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
     settings: Settings = Depends(get_settings),

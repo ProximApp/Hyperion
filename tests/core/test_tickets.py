@@ -1097,6 +1097,62 @@ async def test_create_checkout_without_helloasso_configuration(
     assert await count_checkouts() == checkouts_before
 
 
+def test_create_free_checkout_without_helloasso_configuration(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    mocker.patch.dict(dependencies.GLOBAL_STATE["checkout_tools"], clear=True)
+
+    response = client.post(
+        f"/tickets/events/{global_event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json=checkout_payload(free_event_category.id),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["price"] == 0
+
+    tickets = client.get(
+        "/tickets/user/me/tickets",
+        headers={"Authorization": f"Bearer {user_token}"},
+    ).json()
+    assert str(free_event_category.id) in [ticket["category_id"] for ticket in tickets]
+
+
+async def test_create_wallet_checkout_without_helloasso_configuration(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    user_wallet = models_mypayment.Wallet(
+        id=uuid.uuid4(),
+        type=WalletType.USER,
+        balance=5000,
+    )
+    await add_object_to_db(user_wallet)
+    await add_object_to_db(
+        models_mypayment.UserPayment(
+            user_id=user.id,
+            wallet_id=user_wallet.id,
+            accepted_tos_signature=datetime.now(tz=UTC),
+            accepted_tos_version=1,
+        ),
+    )
+    mocker.patch.dict(dependencies.GLOBAL_STATE["checkout_tools"], clear=True)
+
+    response = client.post(
+        f"/tickets/events/{global_event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json=checkout_payload(
+            event_category.id,
+            request_method="transaction_request",
+        ),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["price"] == 1000
+    assert response.json()["payment_url"] is None
+
+
 def test_get_user_tickets(client: TestClient):
     response = client.get(
         "/tickets/user/me/tickets",

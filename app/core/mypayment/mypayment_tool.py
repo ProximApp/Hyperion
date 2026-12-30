@@ -23,7 +23,7 @@ class MyPaymentTool:
     def __init__(
         self,
         db: AsyncSession,
-        checkout_tool: CheckoutTool,
+        checkout_tool: CheckoutTool | None,
         notification_tool: NotificationTool,
         settings: Settings,
     ):
@@ -47,7 +47,7 @@ class MyPaymentTool:
 
         The request is valid until `end_date`
 
-        The `CheckoutTool` must be a *MyPayment* checkout tool
+        The `CheckoutTool` must be a *MyPayment* checkout tool. It is only required for a REQUEST_TRANSFER
 
         Use `get_mypayment_tool` dependency to get an instance of `MyPaymentTool`, which will ensure that all dependencies are properly injected.
 
