@@ -925,6 +925,7 @@ async def get_user_stores(
                     can_see_history=seller.can_see_history,
                     can_cancel=seller.can_cancel,
                     can_manage_sellers=seller.can_manage_sellers,
+                    can_manage_events=seller.can_manage_events,
                     association_id=store.association_id,
                 ),
             )

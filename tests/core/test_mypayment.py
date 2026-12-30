@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from io import StringIO
 from uuid import UUID, uuid4
 
+import pytest
 import pytest_asyncio
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -1121,6 +1122,36 @@ async def test_create_store_with_name_already_exist(client: TestClient):
         response.json()["detail"]
         == "Store with this name already exists in this structure"
     )
+
+
+@pytest.mark.parametrize("can_manage_events", [True, False])
+async def test_get_user_stores_returns_event_management_right(
+    can_manage_events: bool,
+    client: TestClient,
+):
+    seller_user = await create_user_with_groups(groups=[])
+    await add_object_to_db(
+        models_mypayment.Seller(
+            user_id=seller_user.id,
+            store_id=store.id,
+            can_bank=False,
+            can_see_history=False,
+            can_cancel=False,
+            can_manage_sellers=False,
+            can_manage_events=can_manage_events,
+        ),
+    )
+
+    response = client.get(
+        "/mypayment/users/me/stores",
+        headers={"Authorization": f"Bearer {create_api_access_token(seller_user)}"},
+    )
+
+    assert response.status_code == 200
+    [user_store] = response.json()
+    assert user_store["id"] == str(store.id)
+    assert user_store["can_manage_events"] is can_manage_events
+    assert user_store["can_manage_sellers"] is False
 
 
 async def test_get_store_history_for_non_existing_store(client: TestClient):
