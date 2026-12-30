@@ -1514,7 +1514,43 @@ async def test_ticket_request_change_over(
     assert "message?type=ticket_change_over_success" in response.headers["location"]
 
 
+async def test_ticket_request_change_over_for_scanned_ticket(client: TestClient):
+    ticket = await add_ticket(scanned=True)
+
+    # The answer should not depend on the existence of an account
+    for email in (seller_can_manage_event_user.email, "non-existing@etu.ec-lyon.fr"):
+        response = client.post(
+            "/tickets/user/me/tickets/change-over/request",
+            headers={"Authorization": f"Bearer {user_token}"},
+            json={"ticket_id": str(ticket.id), "email": email},
+        )
+        assert response.status_code == 400
+        assert response.json()["detail"] == "A scanned ticket can not be transferred"
+
+    assert await get_invitation(ticket.id) is None
+
+
 # ticket_accept_change_over
+
+
+async def test_ticket_accept_change_over_for_scanned_ticket(client: TestClient):
+    ticket = await add_ticket(scanned=True)
+    await add_object_to_db(
+        models_tickets.TicketChangeOverInvitation(
+            ticket_id=ticket.id,
+            new_user_id=seller_can_manage_event_user.id,
+            token="scanned_ticket_token",
+        ),
+    )
+
+    response = client.get(
+        "/tickets/user/me/tickets/change-over/accept?token=scanned_ticket_token",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 307
+    assert "message?type=ticket_change_over_invalid" in response.headers["location"]
+    assert await get_ticket_owner(ticket.id) == user.id
 
 
 def test_ticket_accept_change_over_with_invalid_token(client: TestClient):

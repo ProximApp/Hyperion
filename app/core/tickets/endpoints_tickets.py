@@ -396,6 +396,9 @@ async def ticket_request_change_over(
     if ticket.user_id != user.id:
         raise HTTPException(403, "User is not the owner of the ticket")
 
+    if ticket.scanned:
+        raise HTTPException(400, "A scanned ticket can not be transferred")
+
     event = await cruds_tickets.get_event_simple_by_id(
         event_id=ticket.event_id,
         db=db,
@@ -489,6 +492,14 @@ async def ticket_accept_change_over(
     )
     if ticket is None:
         raise ObjectExpectedInDbNotFoundError("ticket", invitation.ticket_id)
+    if ticket.scanned:
+        # The ticket was used after the invitation was sent
+        return RedirectResponse(
+            url=settings.CLIENT_URL
+            + calypsso.get_message_relative_url(
+                message_type=calypsso.TypeMessage.ticket_change_over_invalid,
+            ),
+        )
     event = await cruds_tickets.get_event_simple_by_id(
         event_id=ticket.event_id,
         db=db,
