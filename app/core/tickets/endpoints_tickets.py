@@ -567,7 +567,7 @@ async def get_event_admin(
 
 @router.post(
     "/tickets/admin/events",
-    response_model=schemas_tickets.EventAdmin,
+    response_model=schemas_tickets.EventSimple,
     status_code=201,
 )
 async def create_event(
@@ -602,19 +602,16 @@ async def create_event(
         db=db,
     )
 
-    event_complete = await cruds_tickets.get_event_complete_by_id(
+    event = await cruds_tickets.get_event_simple_by_id(
         event_id=event_id,
         db=db,
     )
-    if event_complete is None:
+    if event is None:
         raise ObjectExpectedInDbNotFoundError(
             object_name="Event",
             object_id=event_id,
         )
-    return await utils_tickets.convert_to_event_admin(
-        event=event_complete,
-        db=db,
-    )
+    return event
 
 
 @router.patch(

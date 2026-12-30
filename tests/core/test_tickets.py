@@ -1314,11 +1314,17 @@ def test_create_event(client: TestClient):
     )
     assert response.status_code == 201
     event = response.json()
-    assert len(event["sessions"]) == 1
-    assert len(event["categories"]) == 1
-    assert event["quota"] == 11
-    assert event["tickets_sold"] == 0
-    assert event["tickets_in_checkout"] == 0
+    assert set(event.keys()) == {
+        "id",
+        "name",
+        "store_id",
+        "open_datetime",
+        "close_datetime",
+        "disabled",
+    }
+    assert event["name"] == "Test Event"
+    assert event["store_id"] == str(store.id)
+    assert event["disabled"] is False
 
 
 def test_create_event_omitting_optional_nullable_fields(client: TestClient):
@@ -1352,11 +1358,15 @@ def test_create_event_omitting_optional_nullable_fields(client: TestClient):
     )
     assert response.status_code == 201
     event = response.json()
-    assert event["quota"] is None
+    assert set(event.keys()) == {
+        "id",
+        "name",
+        "store_id",
+        "open_datetime",
+        "close_datetime",
+        "disabled",
+    }
     assert event["close_datetime"] is None
-    assert event["sessions"][0]["quota"] is None
-    assert event["categories"][0]["quota"] is None
-    assert event["categories"][0]["required_membership"] is None
 
 
 # update_event
