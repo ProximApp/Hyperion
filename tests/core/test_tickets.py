@@ -2464,6 +2464,48 @@ async def test_delete_session(client: TestClient):
     assert str(session_without_tickets.id) not in session_ids
 
 
+@pytest.mark.parametrize("deleted_object", ["session", "category", "event"])
+async def test_delete_with_an_expired_checkout_and_its_answers(
+    deleted_object: str,
+    client: TestClient,
+):
+    event = await add_event(questions=[(AnswerType.TEXT, None, False, False)])
+    checkout_id = uuid.uuid4()
+    await add_object_to_db(
+        models_tickets.Checkout(
+            id=checkout_id,
+            category_id=event.categories[0].id,
+            session_id=event.sessions[0].id,
+            event_id=event.id,
+            user_id=user.id,
+            price=1000,
+            scanned=False,
+            paid=False,
+            expiration=datetime.now(tz=UTC) - timedelta(hours=1),
+            answers=[
+                models_tickets.Answer(
+                    id=uuid.uuid4(),
+                    question_id=event.questions[0].id,
+                    checkout_id=checkout_id,
+                    answer="Test Answer",
+                ),
+            ],
+        ),
+    )
+    path = {
+        "session": f"/sessions/{event.sessions[0].id}",
+        "category": f"/categories/{event.categories[0].id}",
+        "event": "",
+    }[deleted_object]
+
+    response = client.delete(
+        f"/tickets/admin/events/{event.id}{path}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+    )
+
+    assert response.status_code == 204
+
+
 # delete_category
 
 
