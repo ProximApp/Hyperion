@@ -151,7 +151,7 @@ async def update_association_membership(
     """
     Update a membership.
 
-    **This endpoint is only usable by administrators**
+    **This endpoint is only usable by administrators and members of the manager group**
     """
     db_association_membership = (
         await cruds_memberships.get_association_membership_by_id(
