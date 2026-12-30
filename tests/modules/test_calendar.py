@@ -617,6 +617,8 @@ async def add_event_with_news(
     decision: Decision = Decision.approved,
     news_count: int = 1,
     notification: bool = False,
+    recurrence_rule: str | None = None,
+    ticket_event_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
     """Create an event and its published feed news. More than one news is a duplicate."""
     event_id = uuid.uuid4()
@@ -634,11 +636,11 @@ async def add_event_with_news(
             location="Skylab",
             description=None,
             decision=decision,
-            recurrence_rule=None,
+            recurrence_rule=recurrence_rule,
             ticket_url_opening=None,
             ticket_url=None,
             notification=notification,
-            ticket_event_id=None,
+            ticket_event_id=ticket_event_id,
         ),
     )
     for _ in range(news_count):
@@ -781,3 +783,29 @@ async def test_approve_event_again_does_not_duplicate_its_news(
         ]
         # Members are only notified the first time
         send_notification.assert_awaited_once()
+
+
+async def test_invalid_recurrence_rule_does_not_block_the_other_events(
+    client: TestClient,
+) -> None:
+    invalid_event_id = await add_event_with_news(
+        "Invalid rule",
+        recurrence_rule="FREQ=FOO",
+    )
+    event_id = await add_event_with_news("Valid")
+
+    response = client.patch(
+        f"/calendar/events/{event_id}",
+        json={"name": "Valid and edited"},
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+    assert response.status_code == 204
+    content = get_ical_content(client)
+    assert "Valid and edited" in content
+    assert str(invalid_event_id) in content
+
+    response = client.delete(
+        f"/calendar/events/{invalid_event_id}",
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+    assert response.status_code == 204
