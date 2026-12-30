@@ -730,3 +730,24 @@ async def test_delete_event_removes_all_its_news(client: TestClient) -> None:
     )
     assert response.status_code == 204
     assert get_event_news(client, event_id) == []
+
+
+async def test_decline_approved_event_removes_it_from_the_feed(
+    client: TestClient,
+) -> None:
+    event_id = await add_event_with_news("To decline", news_count=2)
+    response = client.post(
+        "/calendar/ical/create",
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+    assert response.status_code == 204
+    assert str(event_id) in get_ical_content(client)
+
+    response = client.patch(
+        f"/calendar/events/{event_id}/reply/declined",
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+    assert response.status_code == 204
+
+    assert get_event_news(client, event_id) == []
+    assert str(event_id) not in get_ical_content(client)

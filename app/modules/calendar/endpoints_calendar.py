@@ -575,7 +575,12 @@ async def confirm_event(
         settings=settings,
     )
 
-    if decision == Decision.approved:
+    if decision != Decision.approved:
+        await delete_event_feed_news(
+            event_id=event_id,
+            db=db,
+        )
+    else:
         feed_module = "tickets" if event.ticket_event_id else utils_calendar.root
         feed_module_object_id = event.ticket_event_id or event.id
 
