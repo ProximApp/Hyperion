@@ -61,6 +61,7 @@ product_constraint: models_cdr.ProductConstraint
 variant: models_cdr.ProductVariant
 empty_variant: models_cdr.ProductVariant
 ticket_variant: models_cdr.ProductVariant
+online_variant_for_security_tests: models_cdr.ProductVariant
 
 curriculum: models_cdr.Curriculum
 unused_curriculum: models_cdr.Curriculum
