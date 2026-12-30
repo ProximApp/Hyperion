@@ -7,18 +7,24 @@ from fastapi import Depends, HTTPException
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import is_user_token_allowed_to
 from app.core.checkout.payment_tool import CheckoutTool
 from app.core.checkout.types_checkout import HelloAssoConfigName
 from app.core.groups.groups_type import AccountType
 from app.core.permissions.type_permissions import ModulePermissions
-from app.core.users import models_users, schemas_users
+from app.core.users import schemas_users
+from app.core.users.dependencies_users import get_request_user
 from app.dependencies import (
     get_checkout_tool,
     get_db,
-    is_user_allowed_to,
 )
 from app.modules.raid import coredata_raid, cruds_raid, models_raid, schemas_raid
-from app.modules.raid.raid_type import DocumentType, DocumentValidation, Size
+from app.modules.raid.raid_type import (
+    DocumentType,
+    DocumentValidation,
+    Size,
+)
 from app.modules.raid.utils.utils_raid import (
     calculate_raid_payment,
     get_all_security_files_zip,
@@ -35,7 +41,6 @@ from app.utils.tools import (
     get_core_data,
     get_file_from_data,
     get_random_string,
-    has_user_permission,
     save_file_as_data,
     set_core_data,
 )
@@ -66,15 +71,14 @@ module = Module(
 async def get_participant_by_id(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
     Get a participant by id
     """
-    if participant_id != user.id and not await has_user_permission(
-        user,
+    if participant_id != token.user_id and not await token.check_permission(
         RaidPermissions.manage_raid,
         db,
     ):
@@ -93,16 +97,17 @@ async def get_participant_by_id(
 )
 async def create_participant(
     participant: schemas_raid.RaidParticipantBase,
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
+    user: schemas_users.CoreUser = Depends(get_request_user()),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Create a participant
     """
     # If the user is already a participant, return an error
-    if await cruds_raid.is_user_a_participant(user.id, db):
+    if await cruds_raid.is_user_a_participant(token.user_id, db):
         raise HTTPException(status_code=403, detail="You are already a participant.")
 
     raid_information = await get_core_data(coredata_raid.RaidInformation, db)
@@ -116,7 +121,7 @@ async def create_participant(
 
     db_participant = models_raid.RaidParticipant(
         **participant.__dict__,
-        id=user.id,
+        id=token.user_id,
         is_minor=is_minor,
     )
     return await cruds_raid.create_participant(db_participant, db)
@@ -129,8 +134,8 @@ async def create_participant(
 async def update_participant(
     participant_id: str,
     participant: schemas_raid.RaidParticipantUpdate,
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -142,7 +147,11 @@ async def update_participant(
         raise HTTPException(status_code=403, detail="You are not a participant.")
 
     # If the user is not the participant, return an error
-    if not await cruds_raid.are_user_in_the_same_team(user.id, participant_id, db):
+    if not await cruds_raid.are_user_in_the_same_team(
+        token.user_id,
+        participant_id,
+        db,
+    ):
         raise HTTPException(status_code=403, detail="You are not the participant.")
 
     raid_information = await get_core_data(coredata_raid.RaidInformation, db)
@@ -233,8 +242,8 @@ async def update_participant(
 )
 async def create_team(
     team: schemas_raid.RaidTeamBase,
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -242,18 +251,18 @@ async def create_team(
     Create a team
     """
     # If the user is not a participant, return an error
-    if not await cruds_raid.is_user_a_participant(user.id, db):
+    if not await cruds_raid.is_user_a_participant(token.user_id, db):
         raise HTTPException(status_code=403, detail="You are not a participant.")
 
     # If the user already has a team, return an error
-    if await cruds_raid.get_team_by_participant_id(user.id, db):
+    if await cruds_raid.get_team_by_participant_id(token.user_id, db):
         raise HTTPException(status_code=403, detail="You already have a team.")
 
     db_team = models_raid.RaidTeam(
         id=str(uuid.uuid4()),
         name=team.name,
         number=None,
-        captain_id=user.id,
+        captain_id=token.user_id,
         second_id=None,
         difficulty=None,
     )
@@ -270,14 +279,14 @@ async def create_team(
 async def get_team_by_participant_id(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
     Get a team by participant id
     """
-    if user.id != participant_id:
+    if token.user_id != participant_id:
         raise HTTPException(status_code=403, detail="You are not the participant.")
 
     # If the user is not a participant, return an error
@@ -298,8 +307,8 @@ async def get_team_by_participant_id(
 )
 async def get_all_teams(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -316,8 +325,8 @@ async def get_all_teams(
 async def get_team_by_id(
     team_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -334,14 +343,14 @@ async def update_team(
     team_id: str,
     team: schemas_raid.RaidTeamUpdate,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
     Update a team
     """
-    existing_team = await cruds_raid.get_team_by_participant_id(user.id, db)
+    existing_team = await cruds_raid.get_team_by_participant_id(token.user_id, db)
     if existing_team is None:
         raise HTTPException(status_code=404, detail="Team not found.")
     if existing_team.id != team_id:
@@ -356,8 +365,8 @@ async def update_team(
 async def delete_team(
     team_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -376,8 +385,8 @@ async def delete_team(
 )
 async def delete_all_teams(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -403,8 +412,8 @@ async def delete_all_teams(
 async def upload_document(
     document_type: DocumentType,
     file: UploadFile,
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -447,7 +456,7 @@ async def upload_document(
             document_key = "raid_rules_id"
         case DocumentType.parentAuthorization:
             document_key = "parent_authorization_id"
-    await cruds_raid.assign_document(user.id, document_id, document_key, db)
+    await cruds_raid.assign_document(token.user_id, document_id, document_key, db)
 
     return schemas_raid.DocumentCreation(id=document_id)
 
@@ -461,8 +470,8 @@ async def upload_document(
 async def read_document(
     document_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -490,14 +499,10 @@ async def read_document(
         )
 
     if not await cruds_raid.are_user_in_the_same_team(
-        user.id,
+        token.user_id,
         participant.id,
         db,
-    ) and not await has_user_permission(
-        user,
-        RaidPermissions.manage_raid,
-        db,
-    ):
+    ) and not await token.check_permission(RaidPermissions.manage_raid, db):
         raise HTTPException(
             status_code=403,
             detail="The owner of this document is not a member of your team.",
@@ -518,8 +523,8 @@ async def validate_document(
     document_id: str,
     validation: DocumentValidation,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -537,15 +542,15 @@ async def set_security_file(
     security_file: schemas_raid.SecurityFileBase,
     participant_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
     Confirm security file
     """
     team = await cruds_raid.get_team_if_users_in_the_same_team(
-        user.id,
+        token.user_id,
         participant_id,
         db,
     )
@@ -595,8 +600,8 @@ async def set_security_file(
 async def confirm_payment(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -612,8 +617,8 @@ async def confirm_payment(
 async def confirm_t_shirt_payment(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -636,14 +641,14 @@ async def confirm_t_shirt_payment(
 async def validate_attestation_on_honour(
     participant_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
     Validate attestation on honour
     """
-    if participant_id != user.id:
+    if participant_id != token.user_id:
         raise HTTPException(status_code=403, detail="You are not the participant")
     await cruds_raid.validate_attestation_on_honour(participant_id, db)
 
@@ -656,14 +661,14 @@ async def validate_attestation_on_honour(
 async def create_invite_token(
     team_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
     Create an invite token
     """
-    team = await cruds_raid.get_team_by_participant_id(user.id, db)
+    team = await cruds_raid.get_team_by_participant_id(token.user_id, db)
 
     if not team:
         raise HTTPException(status_code=404, detail="Team not found.")
@@ -692,8 +697,8 @@ async def create_invite_token(
 async def join_team(
     token: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    user_token: schemas_auth.TokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -704,7 +709,7 @@ async def join_team(
     if not invite_token:
         raise HTTPException(status_code=404, detail="Invite token not found.")
 
-    user_team = await cruds_raid.get_team_by_participant_id(user.id, db)
+    user_team = await cruds_raid.get_team_by_participant_id(user_token.user_id, db)
 
     # An user that is in a team without a second participant will quit its teams to joint the other
     # If there are already two participants in the user's team, we want to raise an error
@@ -722,14 +727,14 @@ async def join_team(
     if team.second_id:
         raise HTTPException(status_code=403, detail="Team is already full.")
 
-    if team.captain_id == user.id:
+    if team.captain_id == user_token.user_id:
         raise HTTPException(
             status_code=403,
             detail="You are already the captain of this team.",
         )
 
     await cruds_raid.delete_invite_token(invite_token.id, db)
-    await cruds_raid.update_team_second_id(team.id, user.id, db)
+    await cruds_raid.update_team_second_id(team.id, user_token.user_id, db)
 
 
 @module.router.post(
@@ -741,8 +746,8 @@ async def kick_team_member(
     team_id: str,
     participant_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -778,8 +783,8 @@ async def merge_teams(
     team1_id: str,
     team2_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -827,8 +832,8 @@ async def merge_teams(
 )
 async def get_raid_information(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -844,8 +849,8 @@ async def get_raid_information(
 async def update_raid_information(
     raid_information: coredata_raid.RaidInformation,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -874,8 +879,8 @@ async def update_raid_information(
 async def update_drive_folders(
     drive_folders: schemas_raid.RaidDriveFoldersCreation,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    user: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -897,8 +902,8 @@ async def update_drive_folders(
 )
 async def get_drive_folders(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    user: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -914,8 +919,8 @@ async def get_drive_folders(
 )
 async def get_raid_price(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
 ):
     """
@@ -931,8 +936,8 @@ async def get_raid_price(
 async def update_raid_price(
     raid_price: coredata_raid.RaidPrice,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -948,9 +953,10 @@ async def update_raid_price(
 )
 async def get_payment_url(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.access_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
+    user: schemas_auth.FunctionalTokenData = Depends(get_request_user()),
     checkout_tool: CheckoutTool = Depends(get_checkout_tool(HelloAssoConfigName.RAID)),
 ):
     """
@@ -965,7 +971,7 @@ async def get_payment_url(
     ):
         raise HTTPException(status_code=404, detail="Prices not set.")
 
-    participant = await cruds_raid.get_participant_by_id(user.id, db)
+    participant = await cruds_raid.get_participant_by_id(token.user_id, db)
     if not participant:
         raise HTTPException(status_code=403, detail="You are not a participant.")
     price, checkout_name = calculate_raid_payment(participant, raid_prices)
@@ -985,7 +991,7 @@ async def get_payment_url(
     await cruds_raid.create_participant_checkout(
         models_raid.RaidParticipantCheckout(
             id=str(uuid.uuid4()),
-            participant_id=user.id,
+            participant_id=token.user_id,
             # TODO: use UUID
             checkout_id=str(checkout.id),
         ),
@@ -1004,8 +1010,8 @@ async def get_payment_url(
 )
 async def download_security_files_zip(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """
@@ -1029,8 +1035,8 @@ async def download_security_files_zip(
 )
 async def download_team_files_zip(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
-        is_user_allowed_to([RaidPermissions.manage_raid]),
+    token: schemas_auth.FunctionalTokenData = Depends(
+        is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
     """

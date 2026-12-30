@@ -10,13 +10,9 @@ from app.core.associations import (
     schemas_associations,
 )
 from app.core.associations.factory_associations import AssociationsFactory
-from app.core.groups.groups_type import GroupType
-from app.core.users import models_users
-from app.dependencies import (
-    get_db,
-    is_user,
-    is_user_in,
-)
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import is_user_token, is_user_token_admin
+from app.dependencies import get_db
 from app.types.content_type import ContentType
 from app.types.module import CoreModule
 from app.types.upload import FILE_RESPONSE, UploadFile
@@ -42,7 +38,7 @@ core_module = CoreModule(
 )
 async def read_associations(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    user: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Return all associations
@@ -60,7 +56,7 @@ async def read_associations(
 )
 async def read_associations_me(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    user: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Return all associations the current user has the right to manage
@@ -82,7 +78,7 @@ async def read_associations_me(
 async def create_association(
     association: schemas_associations.AssociationBase,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in(GroupType.admin)),
+    user: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
 ):
     """
     Create a new association
@@ -119,7 +115,7 @@ async def update_association(
     association_id: uuid.UUID,
     association_update: schemas_associations.AssociationUpdate,
     db: AsyncSession = Depends(get_db),
-    user=Depends(is_user_in(GroupType.admin)),
+    user: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
 ):
     """
     Update the name or the description of a association.
@@ -162,7 +158,7 @@ async def create_association_logo(
     association_id: uuid.UUID,
     image: UploadFile,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in(GroupType.admin)),
+    user: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
 ):
     """
     Upload a logo for an association
@@ -202,7 +198,7 @@ async def create_association_logo(
 async def read_association_logo(
     association_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    user: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Get the logo of an association

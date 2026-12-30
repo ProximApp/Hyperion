@@ -7,9 +7,9 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import schemas_auth
 from app.core.checkout import schemas_checkout
 from app.core.permissions.type_permissions import ModulePermissions
-from app.core.users import models_users
 from app.modules.cdr import coredata_cdr, cruds_cdr, models_cdr
 from app.modules.cdr.types_cdr import (
     CdrLogActionType,
@@ -17,8 +17,6 @@ from app.modules.cdr.types_cdr import (
 )
 from app.utils.tools import (
     get_core_data,
-    has_user_permission,
-    is_user_member_of_any_group,
 )
 
 hyperion_error_logger = logging.getLogger("hyperion.error")
@@ -73,17 +71,15 @@ async def validate_payment(
 
 async def has_user_seller_rights(
     seller: models_cdr.Seller,
-    user: models_users.CoreUser,
+    token: schemas_auth.FunctionalTokenData,
     db: AsyncSession,
 ) -> bool:
     """
     Check if the user is in the group related to a seller or CDR Admin.
     """
-    return is_user_member_of_any_group(
-        user=user,
-        allowed_groups=[str(seller.group_id)],
-    ) or await has_user_permission(
-        user,
+    return token.is_from_any_group(
+        [str(seller.group_id)],
+    ) or await token.check_permission(
         CdrPermissions.manage_cdr,
         db,
     )
@@ -91,7 +87,7 @@ async def has_user_seller_rights(
 
 async def is_user_in_a_seller_group(
     seller_id: UUID,
-    user: models_users.CoreUser,
+    token: schemas_auth.FunctionalTokenData,
     db: AsyncSession,
 ):
     """
@@ -106,8 +102,8 @@ async def is_user_in_a_seller_group(
             detail="Seller not found.",
         )
 
-    if await has_user_seller_rights(seller=seller, user=user, db=db):
-        return user
+    if await has_user_seller_rights(seller=seller, token=token, db=db):
+        return token
 
     raise HTTPException(
         status_code=403,

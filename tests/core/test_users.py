@@ -2,7 +2,6 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
 
@@ -10,7 +9,6 @@ from app.core.groups import models_groups
 from app.core.groups.groups_type import AccountType, GroupType
 from app.core.schools.schools_type import SchoolType
 from app.core.users import models_users
-from app.dependencies import is_user
 from app.modules.amap.endpoints_amap import AmapPermissions
 from tests.commons import (
     create_api_access_token,
@@ -119,16 +117,6 @@ def test_get_account_types(client: TestClient) -> None:
     assert response.status_code == 200
     data = response.json()
     assert data == list(AccountType)
-
-
-def test_restrict_access_on_group(client: TestClient) -> None:
-    with pytest.raises(
-        HTTPException,
-        match="Unauthorized, user is a member of any of the groups ",
-    ):
-        is_user(
-            excluded_groups=[group_user.id],
-        )(user_with_group)
 
 
 def test_read_current_user(client: TestClient) -> None:

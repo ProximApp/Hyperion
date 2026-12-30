@@ -10,19 +10,14 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import is_user_token_super_admin
 from app.core.groups.groups_type import AccountType
-from app.core.schools import (
-    cruds_schools,
-    models_schools,
-    schemas_schools,
-)
+from app.core.schools import cruds_schools, models_schools, schemas_schools
 from app.core.schools.factory_schools import CoreSchoolsFactory
 from app.core.schools.schools_type import SchoolType
 from app.core.users import cruds_users, schemas_users
-from app.dependencies import (
-    get_db,
-    is_user_super_admin,
-)
+from app.dependencies import get_db
 from app.types.module import CoreModule
 
 router = APIRouter(tags=["Schools"])
@@ -79,7 +74,7 @@ async def read_school(
 async def create_school(
     school: schemas_schools.CoreSchoolBase,
     db: AsyncSession = Depends(get_db),
-    user: schemas_users.CoreUser = Depends(is_user_super_admin),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_super_admin()),
 ):
     """
     Create a new school and add users to it based on the email regex.
@@ -127,7 +122,7 @@ async def update_school(
     school_id: uuid.UUID,
     school_update: schemas_schools.CoreSchoolUpdate,
     db: AsyncSession = Depends(get_db),
-    user: schemas_users.CoreUser = Depends(is_user_super_admin),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_super_admin()),
 ):
     """
     Update the name or the description of a school.
@@ -139,7 +134,7 @@ async def update_school(
     if not school:
         raise HTTPException(status_code=404, detail="School not found")
     # If the request ask to update the school name, we need to check it is available
-    if school_update.name and school_update.name != school.name:
+    if school_update.name is not None and school_update.name != school.name:
         if (
             await cruds_schools.get_school_by_name(
                 school_name=school_update.name,
@@ -185,7 +180,7 @@ async def update_school(
 async def delete_school(
     school_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    user: schemas_users.CoreUser = Depends(is_user_super_admin),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_super_admin()),
 ):
     """
     Delete school from database.
