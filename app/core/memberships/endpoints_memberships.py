@@ -335,7 +335,7 @@ async def create_user_membership(
     ):
         raise HTTPException(status_code=403, detail="Unauthorized")
 
-    db_user = await cruds_users.get_user_by_id(db=db, user_id=user_id)
+    db_user = await cruds_users.get_user_by_id_schema(db=db, user_id=user_id)
     if db_user is None:
         raise HTTPException(status_code=404, detail="User not found")
 

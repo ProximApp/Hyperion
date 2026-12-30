@@ -416,7 +416,7 @@ async def create_group_logo(
     responses=FILE_RESPONSE,
     status_code=200,
 )
-async def read_user_profile_picture(
+async def read_group_logo(
     group_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
