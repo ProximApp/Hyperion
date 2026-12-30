@@ -184,7 +184,9 @@ async def check_answer_validity_and_calculate_price(
     )
     questions_dict = {question.id: question for question in questions}
     required_questions_ids = {
-        question.id for question in questions if question.required
+        question.id
+        for question in questions
+        if question.required and not question.disabled
     }
     answered_questions_ids = set()
 

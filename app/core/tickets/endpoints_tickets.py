@@ -105,7 +105,7 @@ async def get_event(
     """
     Get an event public details
 
-    Only enabled sessions and categories are returned
+    Only enabled sessions, categories and questions are returned
     """
     event = await cruds_tickets.get_event_complete_by_id(event_id=event_id, db=db)
 
@@ -164,6 +164,7 @@ async def get_event(
                 disabled=question.disabled,
             )
             for question in event.questions
+            if not question.disabled
         ],
         sold_out=await utils_tickets.is_event_sold_out(
             event_id=event.id,

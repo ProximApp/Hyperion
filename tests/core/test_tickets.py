@@ -443,6 +443,23 @@ def test_get_event(client: TestClient):
     assert event["sold_out"] is False
 
 
+def test_get_event_without_disabled_questions(client: TestClient):
+    response = client.get(
+        f"/tickets/events/{global_event.id}",
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
+    question_ids = [question["id"] for question in response.json()["questions"]]
+    assert question_ids == [str(global_event_optionnal_question_id)]
+
+    # The managers of the event should be able to enable the question again
+    response = client.get(
+        f"/tickets/admin/events/{global_event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+    )
+    question_ids = [question["id"] for question in response.json()["questions"]]
+    assert str(global_event_disabled_question_id) in question_ids
+
+
 def test_get_sold_out_event(client: TestClient):
     response = client.get(
         f"/tickets/events/{sold_out_event.id}",
@@ -1095,6 +1112,79 @@ async def test_create_checkout_without_helloasso_configuration(
     assert response.status_code == 503
     assert response.json() == {"detail": "HelloAsso is unavailable"}
     assert await count_checkouts() == checkouts_before
+
+
+async def add_event(
+    category_price: int = 1000,
+    questions: list[tuple[AnswerType, int | None, bool, bool]] | None = None,
+) -> models_tickets.TicketEvent:
+    """
+    Add an event with two sessions and one category
+
+    questions: list of (answer_type, price, required, disabled)
+    """
+    event_id = uuid.uuid4()
+    event = models_tickets.TicketEvent(
+        id=event_id,
+        store_id=store.id,
+        name="Test Event",
+        open_datetime=datetime.now(tz=UTC) - timedelta(days=1),
+        close_datetime=datetime.now(tz=UTC) + timedelta(days=1),
+        quota=None,
+        disabled=False,
+        sessions=[
+            models_tickets.EventSession(
+                id=uuid.uuid4(),
+                event_id=event_id,
+                name=f"Session {i}",
+                start_datetime=datetime.now(tz=UTC) + timedelta(days=1),
+                quota=None,
+                disabled=False,
+            )
+            for i in range(2)
+        ],
+        categories=[
+            models_tickets.Category(
+                id=uuid.uuid4(),
+                event_id=event_id,
+                name="Test Category",
+                quota=None,
+                disabled=False,
+                price=category_price,
+                required_membership=None,
+            ),
+        ],
+        questions=[
+            models_tickets.Question(
+                id=uuid.uuid4(),
+                event_id=event_id,
+                question="Test Question",
+                answer_type=answer_type,
+                price=price,
+                required=required,
+                disabled=disabled,
+            )
+            for answer_type, price, required, disabled in questions or []
+        ],
+    )
+    await add_object_to_db(event)
+    return event
+
+
+async def test_create_checkout_with_disabled_required_question(client: TestClient):
+    event = await add_event(questions=[(AnswerType.TEXT, 100, True, True)])
+
+    response = client.post(
+        f"/tickets/events/{event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={
+            **checkout_payload(event.categories[0].id),
+            "session_id": str(event.sessions[0].id),
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["price"] == 1000
 
 
 def test_create_free_checkout_without_helloasso_configuration(
