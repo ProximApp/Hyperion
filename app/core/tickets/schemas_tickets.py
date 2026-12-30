@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import (
     BaseModel,
+    EmailStr,
     Field,
     NonNegativeInt,
     field_validator,
@@ -12,6 +13,7 @@ from pydantic import (
 from app.core.mypayment.types_mypayment import RequestType
 from app.core.tickets.types_tickets import AnswerType
 from app.core.users import schemas_users
+from app.utils import validators
 
 
 class Session(BaseModel):
@@ -304,7 +306,9 @@ class CheckoutResponse(BaseModel):
 
 class TicketChangeOverInvitation(BaseModel):
     ticket_id: UUID
-    email: str
+    email: EmailStr
+
+    _normalize_email = field_validator("email")(validators.email_normalizer)
 
 
 class TicketChangeOverContent(BaseModel):

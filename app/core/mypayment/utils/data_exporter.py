@@ -3,6 +3,7 @@ from io import StringIO
 from uuid import UUID
 
 from app.core.mypayment import models_mypayment, schemas_mypayment
+from app.utils.exports import escape_csv_formula
 
 
 def generate_store_history_csv(
@@ -74,13 +75,13 @@ def generate_store_history_csv(
             [
                 transaction.creation.strftime("%d/%m/%Y %H:%M:%S"),
                 transaction_type,
-                other_party,
+                escape_csv_formula(other_party),
                 str(transaction.total / 100),
                 transaction.status.value,
-                seller_full_name or "N/A",
+                escape_csv_formula(seller_full_name or "N/A"),
                 refund_amount,
                 refund_date,
-                transaction.store_note or "",
+                escape_csv_formula(transaction.store_note or ""),
             ],
         )
 

@@ -1,9 +1,15 @@
 import uuid
+from datetime import UTC, datetime
+from json import JSONDecodeError
 
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
-from helloasso_python.exceptions import UnauthorizedException
+from helloasso_python.exceptions import (
+    BadRequestException,
+    ServiceException,
+    UnauthorizedException,
+)
 from helloasso_python.models.hello_asso_api_v5_models_carts_init_checkout_body import (
     HelloAssoApiV5ModelsCartsInitCheckoutBody,
 )
@@ -11,13 +17,17 @@ from helloasso_python.models.hello_asso_api_v5_models_carts_init_checkout_respon
     HelloAssoApiV5ModelsCartsInitCheckoutResponse,
 )
 from pytest_mock import MockerFixture
+from requests.exceptions import ConnectionError as RequestsConnectionError
+from requests.exceptions import ReadTimeout
 from sqlalchemy.ext.asyncio import AsyncSession
+from urllib3.exceptions import ProtocolError, ReadTimeoutError
 
 from app.core.checkout import cruds_checkout, models_checkout, schemas_checkout
-from app.core.checkout.payment_tool import CheckoutTool
+from app.core.checkout.payment_tool import HELLOASSO_TIMEOUT, CheckoutTool
 from app.core.checkout.types_checkout import HelloAssoConfig, HelloAssoConfigName
 from app.core.schools import schemas_schools
 from app.core.users import schemas_users
+from app.types.exceptions import HelloAssoUnavailableError
 from app.types.module import Module
 from tests.commons import (
     MockedPaymentTool,
@@ -501,6 +511,7 @@ async def test_payment_tool_init_checkout_with_one_failure(
     def init_a_checkout_side_effect(
         helloasso_slug: str,
         init_checkout_body: HelloAssoApiV5ModelsCartsInitCheckoutBody,
+        **kwargs,
     ):
         if init_checkout_body.payer is not None:
             raise UnauthorizedException
@@ -603,3 +614,192 @@ async def test_payment_tool_init_checkout_fail(
             )
 
     mocked_hyperion_security_logger.assert_called()
+
+
+# HelloAsso failures #
+
+
+def create_checkout_tool() -> CheckoutTool:
+    return CheckoutTool(
+        name=HelloAssoConfigName.MYPAYMENT,
+        config=HelloAssoConfig(
+            helloasso_client_id="clientid",
+            helloasso_client_secret="secret",
+            helloasso_slug="test",
+            redirection_uri="https://example.com",
+        ),
+        helloasso_api_base="example.com",
+    )
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        RequestsConnectionError(),
+        ValueError("Not a json"),
+        [{}],
+        [[]],
+    ],
+)
+def test_get_access_token_failure(answer, mocker: MockerFixture) -> None:
+    payment_tool = create_checkout_tool()
+    mocker.patch.object(
+        payment_tool._auth_client,  # noqa: SLF001
+        "fetch_token",
+        side_effect=answer,
+    )
+
+    with pytest.raises(HelloAssoUnavailableError) as error:
+        payment_tool.get_access_token()
+
+    assert error.value.__cause__ is not None
+    # A partial answer should not be used for the next request
+    assert not payment_tool.is_checkout_available()
+
+
+def create_tokens(name: str, expires_in: int) -> dict[str, str | int]:
+    return {
+        "access_token": f"{name}_access_token",
+        "refresh_token": f"{name}_refresh_token",
+        "expires_at": int(datetime.now(UTC).timestamp()) + expires_in,
+    }
+
+
+@pytest.mark.parametrize(
+    ("expires_in", "expected_token"),
+    [
+        (-60, "refreshed_access_token"),
+        (60, "refreshed_access_token"),
+        (600, "first_access_token"),
+    ],
+)
+def test_get_access_token_refresh(
+    expires_in: int,
+    expected_token: str,
+    mocker: MockerFixture,
+) -> None:
+    payment_tool = create_checkout_tool()
+    auth_client = mocker.patch.object(payment_tool, "_auth_client")
+    auth_client.fetch_token.return_value = create_tokens("first", expires_in)
+    auth_client.refresh_token.return_value = create_tokens("refreshed", 1800)
+    payment_tool.get_access_token()
+
+    assert payment_tool.get_access_token() == expected_token
+    auth_client.fetch_token.assert_called_once()
+
+
+def test_get_access_token_refresh_with_expired_tokens(mocker: MockerFixture) -> None:
+    payment_tool = create_checkout_tool()
+    auth_client = mocker.patch.object(payment_tool, "_auth_client")
+    auth_client.fetch_token.return_value = create_tokens("first", -60)
+    auth_client.refresh_token.return_value = create_tokens("refreshed", -60)
+    payment_tool.get_access_token()
+
+    # We should not refresh the token until we get a valid one
+    assert payment_tool.get_access_token() == "refreshed_access_token"
+    auth_client.refresh_token.assert_called_once()
+
+
+def test_get_access_token_with_refresh_failure(mocker: MockerFixture) -> None:
+    payment_tool = create_checkout_tool()
+    auth_client = mocker.patch.object(payment_tool, "_auth_client")
+    auth_client.fetch_token.side_effect = [
+        create_tokens("first", -60),
+        create_tokens("second", 1800),
+    ]
+    auth_client.refresh_token.side_effect = RequestsConnectionError
+    payment_tool.get_access_token()
+
+    assert payment_tool.get_access_token() == "second_access_token"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        ServiceException(status=500),
+        BadRequestException(status=400),
+        ProtocolError("Connection aborted"),
+        JSONDecodeError("Expecting value", "<html>", 0),
+        [HelloAssoApiV5ModelsCartsInitCheckoutResponse()],
+    ],
+)
+async def test_payment_tool_init_checkout_with_unavailable_helloasso(
+    answer,
+    mocker: MockerFixture,
+) -> None:
+    payment_tool = create_checkout_tool()
+    mocker.patch.object(payment_tool, "get_access_token", return_value="access_token")
+    mocker.patch(
+        "app.core.checkout.payment_tool.CheckoutApi",
+    ).return_value.organizations_organization_slug_checkout_intents_post.side_effect = (
+        answer
+    )
+
+    async with get_TestingSessionLocal()() as db:
+        with pytest.raises(HelloAssoUnavailableError) as error:
+            await payment_tool.init_checkout(
+                module="testtool",
+                checkout_amount=100,
+                checkout_name="test",
+                db=db,
+                payer_user=user_schema,
+            )
+
+    assert error.value.__cause__ is not None
+
+
+async def test_payment_tool_refund_checkout_with_unavailable_helloasso(
+    mocker: MockerFixture,
+) -> None:
+    payment_tool = create_checkout_tool()
+    mocker.patch.object(payment_tool, "get_access_token", return_value="access_token")
+    mocker.patch(
+        "app.core.checkout.payment_tool.PaiementsApi",
+    ).return_value.payments_payment_id_refund_post.side_effect = ServiceException(
+        status=500,
+    )
+
+    with pytest.raises(HelloAssoUnavailableError):
+        await payment_tool.refund_checkout(
+            checkout_id=uuid.uuid4(),
+            hello_asso_payment_id=1,
+            amount=100,
+        )
+
+
+async def test_helloasso_requests_have_a_timeout(mocker: MockerFixture) -> None:
+    payment_tool = create_checkout_tool()
+    send = mocker.patch(
+        "requests.adapters.HTTPAdapter.send",
+        side_effect=ReadTimeout,
+    )
+
+    with pytest.raises(HelloAssoUnavailableError):
+        payment_tool.get_access_token()
+    assert send.call_args.kwargs["timeout"] == HELLOASSO_TIMEOUT
+
+    mocker.patch.object(payment_tool, "get_access_token", return_value="access_token")
+    request = mocker.patch(
+        "urllib3.PoolManager.request",
+        side_effect=ReadTimeoutError(None, "/", "Read timed out"),  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+    )
+
+    with pytest.raises(HelloAssoUnavailableError):
+        async with get_TestingSessionLocal()() as db:
+            await payment_tool.init_checkout(
+                module="testtool",
+                checkout_amount=100,
+                checkout_name="test",
+                db=db,
+            )
+    with pytest.raises(HelloAssoUnavailableError):
+        await payment_tool.refund_checkout(
+            checkout_id=uuid.uuid4(),
+            hello_asso_payment_id=1,
+            amount=100,
+        )
+
+    assert request.call_count == 2
+    for call in request.call_args_list:
+        timeout = call.kwargs["timeout"]
+        assert (timeout.connect_timeout, timeout.read_timeout) == HELLOASSO_TIMEOUT

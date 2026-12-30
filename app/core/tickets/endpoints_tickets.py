@@ -25,8 +25,9 @@ from app.core.notification.schemas_notification import Message
 from app.core.permissions.type_permissions import ModulePermissions
 from app.core.tickets import cruds_tickets, schemas_tickets, utils_tickets
 from app.core.tickets.factory_tickets import TicketsFactory
+from app.core.tickets.types_tickets import AnswerType
 from app.core.users import schemas_users
-from app.core.users.cruds_users import get_user_by_email
+from app.core.users.cruds_users import get_user_id_by_email
 from app.core.users.models_users import CoreUser
 from app.core.utils import security
 from app.core.utils.config import Settings
@@ -43,6 +44,7 @@ from app.types.exceptions import ObjectExpectedInDbNotFoundError
 from app.types.module import CoreModule
 from app.types.upload import FILE_RESPONSE
 from app.utils.communication.notifications import NotificationTool
+from app.utils.exports import escape_csv_formula
 from app.utils.mail.mailworker import send_email
 
 router = APIRouter(tags=["Tickets"])
@@ -105,7 +107,7 @@ async def get_event(
     """
     Get an event public details
 
-    Only enabled sessions and categories are returned
+    Only enabled sessions, categories and questions are returned
     """
     event = await cruds_tickets.get_event_complete_by_id(event_id=event_id, db=db)
 
@@ -164,6 +166,7 @@ async def get_event(
                 disabled=question.disabled,
             )
             for question in event.questions
+            if not question.disabled
         ],
         sold_out=await utils_tickets.is_event_sold_out(
             event_id=event.id,
@@ -380,6 +383,9 @@ async def ticket_request_change_over(
     Give its ticket to another user. The other user will receive an email with a link to accept the transfer.
 
     Using this endpoint will invalidate existing transfer invitations.
+
+    The response is the same whether or not an account exists for this email: the user should not be able to know it.
+    For the same reason, this endpoint must not refuse a transfer because of who the receiver is.
     """
     ticket = await cruds_tickets.get_ticket_by_id(
         ticket_id=ticket_transfer.ticket_id,
@@ -391,6 +397,9 @@ async def ticket_request_change_over(
 
     if ticket.user_id != user.id:
         raise HTTPException(403, "User is not the owner of the ticket")
+
+    if ticket.scanned:
+        raise HTTPException(400, "A scanned ticket can not be transferred")
 
     event = await cruds_tickets.get_event_simple_by_id(
         event_id=ticket.event_id,
@@ -408,14 +417,14 @@ async def ticket_request_change_over(
         db=db,
     )
 
-    receiver_user = await get_user_by_email(
+    receiver_user_id = await get_user_id_by_email(
         email=ticket_transfer.email,
         db=db,
     )
 
     token = security.generate_token()
 
-    if receiver_user is None:
+    if receiver_user_id is None:
         mail = mail_templates.get_mail_ticket_change_over_account_does_not_exist(
             event_name=event.name,
             giver_name=user.full_name,
@@ -426,7 +435,7 @@ async def ticket_request_change_over(
     else:
         await cruds_tickets.create_ticket_change_over_invitation(
             ticket_id=ticket.id,
-            new_user_id=receiver_user.id,
+            new_user_id=receiver_user_id,
             token=token,
             db=db,
         )
@@ -485,6 +494,14 @@ async def ticket_accept_change_over(
     )
     if ticket is None:
         raise ObjectExpectedInDbNotFoundError("ticket", invitation.ticket_id)
+    if ticket.scanned:
+        # The ticket was used after the invitation was sent
+        return RedirectResponse(
+            url=settings.CLIENT_URL
+            + calypsso.get_message_relative_url(
+                message_type=calypsso.TypeMessage.ticket_change_over_invalid,
+            ),
+        )
     event = await cruds_tickets.get_event_simple_by_id(
         event_id=ticket.event_id,
         db=db,
@@ -1249,14 +1266,14 @@ async def get_event_tickets_csv(
         row = [
             ticket.id,
             ticket.session_id,
-            ticket.session.name,
+            escape_csv_formula(ticket.session.name),
             ticket.category_id,
-            ticket.category.name,
+            escape_csv_formula(ticket.category.name),
             f"{ticket.price / 100:.2f}€",
             ticket.scanned,
             ticket.user_id,
-            ticket.user.name,
-            ticket.user.firstname,
+            escape_csv_formula(ticket.user.name),
+            escape_csv_formula(ticket.user.firstname),
             ticket.user.account_type,
             ticket.user.school_id,
         ]
@@ -1266,7 +1283,13 @@ async def get_event_tickets_csv(
         for question_id in question_ids:
             answer_associated_with_question = answers_by_question_id.get(question_id)
             if answer_associated_with_question is not None:
-                row.append(answer_associated_with_question.answer.answer_value)
+                answer_value = answer_associated_with_question.answer.answer_value
+                if (
+                    answer_associated_with_question.answer.answer_type
+                    == AnswerType.TEXT
+                ):
+                    answer_value = escape_csv_formula(answer_value)
+                row.append(answer_value)
             else:
                 row.append("")
 

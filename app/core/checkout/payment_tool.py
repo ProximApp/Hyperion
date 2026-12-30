@@ -1,6 +1,9 @@
 import logging
 import uuid
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime
+from json import JSONDecodeError
 from typing import TYPE_CHECKING
 
 from authlib.integrations.requests_client import OAuth2Session
@@ -8,20 +11,27 @@ from helloasso_python.api.checkout_api import CheckoutApi
 from helloasso_python.api.paiements_api import PaiementsApi
 from helloasso_python.api_client import ApiClient
 from helloasso_python.configuration import Configuration
-from helloasso_python.exceptions import BadRequestException, UnauthorizedException
+from helloasso_python.exceptions import (
+    ApiException,
+    BadRequestException,
+    UnauthorizedException,
+)
 from helloasso_python.models.hello_asso_api_v5_models_carts_checkout_payer import (
     HelloAssoApiV5ModelsCartsCheckoutPayer,
 )
 from helloasso_python.models.hello_asso_api_v5_models_carts_init_checkout_body import (
     HelloAssoApiV5ModelsCartsInitCheckoutBody,
 )
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
+from urllib3.exceptions import HTTPError
 
 from app.core.checkout import cruds_checkout, models_checkout, schemas_checkout
 from app.core.checkout.types_checkout import HelloAssoConfig, HelloAssoConfigName
 from app.core.users import schemas_users
 from app.core.utils import security
 from app.types.exceptions import (
+    HelloAssoUnavailableError,
     MissingHelloAssoCheckoutIdError,
     PaymentToolCredentialsNotSetException,
     UnsetRedirectionUriError,
@@ -33,6 +43,24 @@ if TYPE_CHECKING:
     )
 
 hyperion_error_logger = logging.getLogger("hyperion.error")
+
+# Seconds to wait for HelloAsso to accept the connection, then to answer.
+# The calls are blocking: Hyperion can not answer to other requests in the meantime
+HELLOASSO_TIMEOUT = (3, 10)
+
+
+@contextmanager
+def convert_helloasso_errors() -> Generator[None]:
+    """
+    Raise a `HelloAssoUnavailableError` when a call to HelloAsso API fails: they answered with an error,
+    could not be reached, or gave an answer that can not be read.
+
+    Only the call itself should be wrapped: other errors come from Hyperion.
+    """
+    try:
+        yield
+    except (ApiException, HTTPError, JSONDecodeError, ValidationError) as error:
+        raise HelloAssoUnavailableError from error
 
 
 class CheckoutTool:
@@ -58,6 +86,7 @@ class CheckoutTool:
             client_id=config.helloasso_client_id,
             client_secret=config.helloasso_client_secret,
             token_endpoint=f"https://{helloasso_api_base}/oauth2/token",
+            default_timeout=HELLOASSO_TIMEOUT,
         )
         self._helloasso_slug = config.helloasso_slug
         self._redirection_uri = config.redirection_uri
@@ -65,32 +94,16 @@ class CheckoutTool:
     def get_access_token(self) -> str:
         if not self._auth_client:
             raise PaymentToolCredentialsNotSetException
-        # If the access token is not set, we get one
         if self._access_token is None:
-            try:
-                tokens = self._auth_client.fetch_token(grant_type="client_credentials")
-            except Exception:
-                hyperion_error_logger.exception(
-                    "Payment: failed to get HelloAsso access token",
-                )
-                raise
-            self._access_token = str(tokens["access_token"])
-            self._refresh_token = str(tokens["refresh_token"])
-            self._access_token_expiry = int(tokens["expires_at"])
-        # If we have a token but it's expired, we need to refresh it
+            self._fetch_new_tokens()
         # We refresh the token if it's expired or if it's about to expire in less than 3 minutes
         elif self._access_token_expiry is None or self._access_token_expiry < int(
-            datetime.now(UTC).timestamp() - 3 * 60,
+            datetime.now(UTC).timestamp() + 3 * 60,
         ):
-            # Token is expired, we need to refresh it
             try:
-                tokens = self._auth_client.refresh_token(
-                    refresh_token=self._refresh_token,
+                self._save_tokens(
+                    self._auth_client.refresh_token(refresh_token=self._refresh_token),
                 )
-                self._access_token = str(tokens["access_token"])
-                self._refresh_token = str(tokens["refresh_token"])
-                self._access_token_expiry = int(tokens["expires_at"])
-                return self.get_access_token()
             except Exception:
                 hyperion_error_logger.exception(
                     "Payment: failed to refresh HelloAsso access token, getting a new one",
@@ -98,9 +111,35 @@ class CheckoutTool:
                 self._access_token = None
                 self._refresh_token = None
                 self._access_token_expiry = None
-                return self.get_access_token()
+                self._fetch_new_tokens()
 
+        if self._access_token is None:
+            raise HelloAssoUnavailableError
         return self._access_token
+
+    def _fetch_new_tokens(self) -> None:
+        """
+        Get tokens from our client credentials
+        """
+        try:
+            self._save_tokens(
+                self._auth_client.fetch_token(grant_type="client_credentials"),
+            )
+        except Exception as error:
+            hyperion_error_logger.exception(
+                "Payment: failed to get HelloAsso access token",
+            )
+            raise HelloAssoUnavailableError from error
+
+    def _save_tokens(self, tokens: dict[str, str | int]) -> None:
+        # We read all the values before saving any of them, to never keep a partial answer
+        access_token = str(tokens["access_token"])
+        refresh_token = str(tokens["refresh_token"])
+        access_token_expiry = int(tokens["expires_at"])
+
+        self._access_token = access_token
+        self._refresh_token = refresh_token
+        self._access_token_expiry = access_token_expiry
 
     def get_hello_asso_configuration(self) -> Configuration:
         """
@@ -110,7 +149,8 @@ class CheckoutTool:
         return Configuration(
             host="https://" + self._helloasso_api_base + "/v5",
             access_token=access_token,
-            retries=3,
+            # Each try may wait for the whole timeout
+            retries=1,
         )
 
     def is_checkout_available(self) -> bool:
@@ -151,8 +191,8 @@ class CheckoutTool:
             id: id of the Hyperion's Checkout, you should save it to be able to get information about the checkout
             payment_url: you need to redirect the user to this payment page
 
-        This method use HelloAsso API. It may raise exceptions if HA checkout initialization fails.
-        Exceptions can be imported from `helloasso_python` package.
+        This method use HelloAsso API. It raises a `HelloAssoUnavailableError` if HA checkout initialization fails.
+        Unless it is caught, Hyperion will answer with a 503.
         """
         configuration = self.get_hello_asso_configuration()
 
@@ -197,12 +237,13 @@ class CheckoutTool:
             )
 
             response: HelloAssoApiV5ModelsCartsInitCheckoutResponse
-            with ApiClient(configuration) as api_client:
+            with convert_helloasso_errors(), ApiClient(configuration) as api_client:
                 checkout_api = CheckoutApi(api_client)
                 try:
                     response = checkout_api.organizations_organization_slug_checkout_intents_post(
                         self._helloasso_slug,
                         init_checkout_body,
+                        _request_timeout=HELLOASSO_TIMEOUT,
                     )
                 except UnauthorizedException, BadRequestException:
                     # We know that HelloAsso may refuse some payer infos, like using the firstname "test"
@@ -233,9 +274,10 @@ class CheckoutTool:
                         response = checkout_api.organizations_organization_slug_checkout_intents_post(
                             self._helloasso_slug,
                             init_checkout_body,
+                            _request_timeout=HELLOASSO_TIMEOUT,
                         )
-                    except UnauthorizedException:
-                        # HelloAsso returned a 401 unauthorized again
+                    except UnauthorizedException, BadRequestException:
+                        # HelloAsso refused our request again. They are available, the error comes from our side
                         hyperion_error_logger.exception(
                             "Payment: failed to init a checkout with HA without payer info.",
                             extra={
@@ -269,7 +311,7 @@ class CheckoutTool:
                     "checkout_name": checkout_name,
                 },
             )
-            raise MissingHelloAssoCheckoutIdError()  # noqa: TRY301
+            raise HelloAssoUnavailableError from MissingHelloAssoCheckoutIdError()  # noqa: TRY301
 
         except Exception:
             # Different from a 401 unauthorized
@@ -316,13 +358,14 @@ class CheckoutTool:
         """
         configuration = self.get_hello_asso_configuration()
 
-        with ApiClient(configuration) as api_client:
+        with convert_helloasso_errors(), ApiClient(configuration) as api_client:
             paiements_api = PaiementsApi(api_client)
             try:
                 paiements_api.payments_payment_id_refund_post(
                     payment_id=hello_asso_payment_id,
                     send_refund_mail=True,
                     amount=amount,
+                    _request_timeout=HELLOASSO_TIMEOUT,
                 )
             except Exception:
                 hyperion_error_logger.exception(

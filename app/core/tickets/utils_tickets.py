@@ -98,12 +98,12 @@ async def convert_to_event_admin(
                 start_datetime=session.start_datetime,
                 quota=session.quota,
                 disabled=session.disabled,
-                tickets_in_checkout=await cruds_tickets.count_valid_checkouts_by_event_id(
-                    event_id=event.id,
+                tickets_in_checkout=await cruds_tickets.count_valid_checkouts_by_session_id(
+                    session_id=session.id,
                     db=db,
                 ),
-                tickets_sold=await cruds_tickets.count_tickets_by_event_id(
-                    event_id=event.id,
+                tickets_sold=await cruds_tickets.count_tickets_by_session_id(
+                    session_id=session.id,
                     db=db,
                 ),
             )
@@ -184,7 +184,9 @@ async def check_answer_validity_and_calculate_price(
     )
     questions_dict = {question.id: question for question in questions}
     required_questions_ids = {
-        question.id for question in questions if question.required
+        question.id
+        for question in questions
+        if question.required and not question.disabled
     }
     answered_questions_ids = set()
 
@@ -215,7 +217,9 @@ async def check_answer_validity_and_calculate_price(
                 f"Answer type for question with id {answer.question_id} should be {question.answer_type.value}",
             )
 
-        if question.price is not None:
+        # A price is for the option the question offers, which is refused by answering no
+        is_option_refused = answer.answer.answer is False
+        if question.price is not None and not is_option_refused:
             price += question.price
 
     if len(required_questions_ids) > 0:

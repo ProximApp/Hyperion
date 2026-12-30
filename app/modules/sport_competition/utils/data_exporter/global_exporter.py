@@ -16,6 +16,7 @@ from app.modules.sport_competition.utils.data_exporter.commons import (
     write_data_rows,
 )
 from app.types.exceptions import MissingDataError
+from app.utils.exports import create_excel_workbook
 
 FIXED_COLUMNS = ["Nom", "Prénom", "Email", "École", "Type", "Statut"]
 PARTICIPANTS_COLUMNS = ["Sport", "Licence", "Licence valide", "Équipe"]
@@ -398,7 +399,7 @@ def construct_users_excel_with_parameters(
         col_idx,
     )
 
-    workbook = xlsxwriter.Workbook(export_io)
+    workbook = create_excel_workbook(export_io)
     formats = generate_format(workbook)
 
     write_to_excel(

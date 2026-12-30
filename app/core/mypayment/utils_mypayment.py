@@ -44,7 +44,10 @@ from app.core.notification.schemas_notification import Message
 from app.core.users import schemas_users
 from app.core.utils.config import Settings
 from app.module import all_modules
-from app.types.exceptions import CoreDataNotFoundError
+from app.types.exceptions import (
+    CoreDataNotFoundError,
+    PaymentToolCredentialsNotSetException,
+)
 from app.utils.communication.notifications import NotificationTool
 from app.utils.tools import get_core_data, patch_identity_in_text
 
@@ -306,7 +309,7 @@ async def request_payment(
     payment_info: schemas_mypayment.PaymentInfo,
     user: schemas_users.CoreUser,
     db: AsyncSession,
-    checkout_tool: CheckoutTool,
+    checkout_tool: CheckoutTool | None,
     notification_tool: NotificationTool,
     settings: Settings,
 ) -> schemas_mypayment.PaymentRequestInfo:
@@ -319,7 +322,7 @@ async def request_payment(
 
     The request is valid until `end_date`
 
-    The `CheckoutTool` must be a *MyPayment* checkout tool
+    The `CheckoutTool` must be a *MyPayment* checkout tool. It is only required for a REQUEST_TRANSFER
 
     Use `get_mypayment_tool` dependency to get an instance of `MyPaymentTool`, which will ensure that all dependencies are properly injected.
 
@@ -328,10 +331,6 @@ async def request_payment(
     async def mypayment_callback(object_id: UUID, db: AsyncSession)
     ```
     """
-    # As transfers will be credited to a MyPayment store wallet, we need to ensure that the checkout tool used for transfer requests is a MyPayment checkout tool
-    if checkout_tool.name != HelloAssoConfigName.MYPAYMENT:
-        raise InvalidCheckoutToolError(checkout_tool.name)
-
     # A negative total would move money from the store wallet to the user wallet
     if payment_info.total <= 0:
         raise InvalidPaymentTotalError(payment_info.total)
@@ -351,6 +350,12 @@ async def request_payment(
             notification_tool=notification_tool,
         )
     if request_type == RequestType.TRANSFER_REQUEST:
+        if checkout_tool is None:
+            raise PaymentToolCredentialsNotSetException
+        # As transfers will be credited to a MyPayment store wallet, we need to ensure that the checkout tool used for transfer requests is a MyPayment checkout tool
+        if checkout_tool.name != HelloAssoConfigName.MYPAYMENT:
+            raise InvalidCheckoutToolError(checkout_tool.name)
+
         return await request_transfer(
             user=user,
             transfer_info=schemas_mypayment.StoreTransferInfo(

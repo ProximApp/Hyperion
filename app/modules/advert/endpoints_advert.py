@@ -6,8 +6,8 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.associations import cruds_associations
-from app.core.feed.utils_feed import create_feed_news
-from app.core.groups.groups_type import AccountType
+from app.core.feed.utils_feed import create_feed_news, delete_feed_news
+from app.core.groups.groups_type import AccountType, GroupType
 from app.core.notification.schemas_notification import Message
 from app.core.notification.utils_notification import get_topic_by_root_and_identifier
 from app.core.permissions.type_permissions import ModulePermissions
@@ -33,6 +33,7 @@ from app.utils.tools import (
     get_file_from_data,
     is_user_member_of_an_association,
     is_user_member_of_an_association_id,
+    is_user_member_of_any_group,
 )
 
 root = "advert"
@@ -260,6 +261,8 @@ async def delete_advert(
     Delete an advert
 
     **The user must be admin or a member of the advertiser group_manager to use this endpoint**
+
+    An admin can remove any advert, but can not edit it on behalf of the association
     """
     advert = await cruds_advert.get_advert_by_id(advert_id=advert_id, db=db)
     if not advert:
@@ -268,7 +271,10 @@ async def delete_advert(
             detail="Invalid advert_id",
         )
 
-    if not await is_user_member_of_an_association_id(
+    if not is_user_member_of_any_group(
+        user=user,
+        allowed_groups=[GroupType.admin],
+    ) and not await is_user_member_of_an_association_id(
         user=user,
         association_id=advert.advertiser_id,
         db=db,
@@ -278,6 +284,11 @@ async def delete_advert(
             detail=f"Unauthorized to manage {advert.advertiser_id} adverts",
         )
 
+    await delete_feed_news(
+        news_related_module_root=module.root,
+        news_related_module_object_id=advert_id,
+        db=db,
+    )
     await cruds_advert.delete_advert(advert_id=advert_id, db=db)
 
 

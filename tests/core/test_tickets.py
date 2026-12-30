@@ -1,22 +1,28 @@
+import csv
 import uuid
 from datetime import UTC, datetime, timedelta
+from io import StringIO
+from typing import Any
 
+import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
 
+from app import dependencies
 from app.core.associations.models_associations import CoreAssociation
 from app.core.feed import models_feed, types_feed
 from app.core.groups.groups_type import GroupType
 from app.core.memberships import models_memberships
 from app.core.mypayment import models_mypayment
 from app.core.mypayment.types_mypayment import WalletType
-from app.core.tickets import models_tickets, utils_tickets
+from app.core.tickets import cruds_tickets, models_tickets, utils_tickets
 from app.core.tickets.endpoints_tickets import TicketsPermissions
 from app.core.tickets.types_tickets import AnswerType
 from app.core.users import models_users
 from app.modules.calendar import models_calendar
 from app.modules.calendar.types_calendar import Decision
+from app.types.exceptions import HelloAssoUnavailableError
 from tests.commons import (
     add_object_to_db,
     create_api_access_token,
@@ -438,6 +444,23 @@ def test_get_event(client: TestClient):
     assert len(event["sessions"]) > 0
     assert len(event["categories"]) > 0
     assert event["sold_out"] is False
+
+
+def test_get_event_without_disabled_questions(client: TestClient):
+    response = client.get(
+        f"/tickets/events/{global_event.id}",
+        headers={"Authorization": f"Bearer {user_token}"},
+    )
+    question_ids = [question["id"] for question in response.json()["questions"]]
+    assert question_ids == [str(global_event_optionnal_question_id)]
+
+    # The managers of the event should be able to enable the question again
+    response = client.get(
+        f"/tickets/admin/events/{global_event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+    )
+    question_ids = [question["id"] for question in response.json()["questions"]]
+    assert str(global_event_disabled_question_id) in question_ids
 
 
 def test_get_sold_out_event(client: TestClient):
@@ -1033,6 +1056,267 @@ def test_create_checkout_for_free_event(client: TestClient):
     assert response.json()["price"] == 0
 
 
+def checkout_payload(
+    category_id: uuid.UUID,
+    answers: list[dict[str, Any]] | None = None,
+    request_method: str = "transfer_request",
+) -> dict[str, Any]:
+    return {
+        "category_id": str(category_id),
+        "session_id": str(event_session.id),
+        "answers": answers or [],
+        "mypayment_request_method": request_method,
+        "mypayment_transfer_redirect_url": "http://localhost:3000/payment_callback",
+    }
+
+
+async def count_checkouts() -> int:
+    async with get_TestingSessionLocal()() as db:
+        return await cruds_tickets.count_valid_checkouts_and_tickets_by_event_id(
+            event_id=global_event.id,
+            db=db,
+        )
+
+
+async def test_create_checkout_with_unavailable_helloasso(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    mocker.patch(
+        "tests.commons.MockedPaymentTool.init_checkout",
+        side_effect=HelloAssoUnavailableError,
+    )
+    checkouts_before = await count_checkouts()
+
+    response = client.post(
+        f"/tickets/events/{global_event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json=checkout_payload(event_category.id),
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "HelloAsso is unavailable"}
+    assert await count_checkouts() == checkouts_before
+
+
+async def test_create_checkout_without_helloasso_configuration(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    mocker.patch.dict(dependencies.GLOBAL_STATE["checkout_tools"], clear=True)
+    checkouts_before = await count_checkouts()
+
+    response = client.post(
+        f"/tickets/events/{global_event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json=checkout_payload(event_category.id),
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "HelloAsso is unavailable"}
+    assert await count_checkouts() == checkouts_before
+
+
+async def add_event(
+    category_price: int = 1000,
+    questions: list[tuple[AnswerType, int | None, bool, bool]] | None = None,
+) -> models_tickets.TicketEvent:
+    """
+    Add an event with two sessions and one category
+
+    questions: list of (answer_type, price, required, disabled)
+    """
+    event_id = uuid.uuid4()
+    event = models_tickets.TicketEvent(
+        id=event_id,
+        store_id=store.id,
+        name="Test Event",
+        open_datetime=datetime.now(tz=UTC) - timedelta(days=1),
+        close_datetime=datetime.now(tz=UTC) + timedelta(days=1),
+        quota=None,
+        disabled=False,
+        sessions=[
+            models_tickets.EventSession(
+                id=uuid.uuid4(),
+                event_id=event_id,
+                name=f"Session {i}",
+                start_datetime=datetime.now(tz=UTC) + timedelta(days=1),
+                quota=None,
+                disabled=False,
+            )
+            for i in range(2)
+        ],
+        categories=[
+            models_tickets.Category(
+                id=uuid.uuid4(),
+                event_id=event_id,
+                name="Test Category",
+                quota=None,
+                disabled=False,
+                price=category_price,
+                required_membership=None,
+            ),
+        ],
+        questions=[
+            models_tickets.Question(
+                id=uuid.uuid4(),
+                event_id=event_id,
+                question="Test Question",
+                answer_type=answer_type,
+                price=price,
+                required=required,
+                disabled=disabled,
+            )
+            for answer_type, price, required, disabled in questions or []
+        ],
+    )
+    await add_object_to_db(event)
+    return event
+
+
+async def test_create_checkout_with_disabled_required_question(client: TestClient):
+    event = await add_event(questions=[(AnswerType.TEXT, 100, True, True)])
+
+    response = client.post(
+        f"/tickets/events/{event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={
+            **checkout_payload(event.categories[0].id),
+            "session_id": str(event.sessions[0].id),
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["price"] == 1000
+
+
+@pytest.mark.parametrize(
+    ("answer_type", "answer", "expected_price"),
+    [
+        (AnswerType.BOOLEAN, True, 1150),
+        (AnswerType.BOOLEAN, False, 1000),
+        (AnswerType.NUMBER, 3, 1150),
+        (AnswerType.NUMBER, 0, 1150),
+        (AnswerType.TEXT, "False", 1150),
+    ],
+)
+async def test_create_checkout_price_with_answer(
+    answer_type: AnswerType,
+    answer: str | int | bool,
+    expected_price: int,
+    client: TestClient,
+):
+    event = await add_event(questions=[(answer_type, 150, True, False)])
+
+    response = client.post(
+        f"/tickets/events/{event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={
+            **checkout_payload(
+                event.categories[0].id,
+                answers=[
+                    {
+                        "question_id": str(event.questions[0].id),
+                        "answer": {"answer_type": answer_type, "answer": answer},
+                    },
+                ],
+            ),
+            "session_id": str(event.sessions[0].id),
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["price"] == expected_price
+
+
+async def test_create_free_checkout_when_refusing_a_paid_option(client: TestClient):
+    event = await add_event(
+        category_price=0,
+        questions=[(AnswerType.BOOLEAN, 150, True, False)],
+    )
+
+    response = client.post(
+        f"/tickets/events/{event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={
+            **checkout_payload(
+                event.categories[0].id,
+                answers=[
+                    {"question_id": str(event.questions[0].id), "answer": False},
+                ],
+            ),
+            "session_id": str(event.sessions[0].id),
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["price"] == 0
+    assert response.json()["payment_url"] is None
+
+    tickets = client.get(
+        "/tickets/user/me/tickets",
+        headers={"Authorization": f"Bearer {user_token}"},
+    ).json()
+    ticket = next(t for t in tickets if t["event_id"] == str(event.id))
+    assert ticket["answers"][0]["answer"]["answer"] is False
+
+
+def test_create_free_checkout_without_helloasso_configuration(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    mocker.patch.dict(dependencies.GLOBAL_STATE["checkout_tools"], clear=True)
+
+    response = client.post(
+        f"/tickets/events/{global_event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json=checkout_payload(free_event_category.id),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["price"] == 0
+
+    tickets = client.get(
+        "/tickets/user/me/tickets",
+        headers={"Authorization": f"Bearer {user_token}"},
+    ).json()
+    assert str(free_event_category.id) in [ticket["category_id"] for ticket in tickets]
+
+
+async def test_create_wallet_checkout_without_helloasso_configuration(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    user_wallet = models_mypayment.Wallet(
+        id=uuid.uuid4(),
+        type=WalletType.USER,
+        balance=5000,
+    )
+    await add_object_to_db(user_wallet)
+    await add_object_to_db(
+        models_mypayment.UserPayment(
+            user_id=user.id,
+            wallet_id=user_wallet.id,
+            accepted_tos_signature=datetime.now(tz=UTC),
+            accepted_tos_version=1,
+        ),
+    )
+    mocker.patch.dict(dependencies.GLOBAL_STATE["checkout_tools"], clear=True)
+
+    response = client.post(
+        f"/tickets/events/{global_event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json=checkout_payload(
+            event_category.id,
+            request_method="transaction_request",
+        ),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["price"] == 1000
+    assert response.json()["payment_url"] is None
+
+
 def test_get_user_tickets(client: TestClient):
     response = client.get(
         "/tickets/user/me/tickets",
@@ -1094,6 +1378,101 @@ async def test_ticket_request_change_over_for_ticket_for_non_existing_user_email
     assert response.status_code == 204
 
 
+async def add_ticket(scanned: bool = False) -> models_tickets.Checkout:
+    ticket = models_tickets.Checkout(
+        id=uuid.uuid4(),
+        category_id=event_category.id,
+        session_id=event_session.id,
+        event_id=global_event.id,
+        user_id=user.id,
+        price=10,
+        scanned=scanned,
+        paid=True,
+        expiration=datetime.now(tz=UTC) + timedelta(hours=1),
+        answers=[],
+    )
+    await add_object_to_db(ticket)
+    return ticket
+
+
+async def get_invitation(
+    ticket_id: uuid.UUID,
+) -> models_tickets.TicketChangeOverInvitation | None:
+    async with get_TestingSessionLocal()() as db:
+        return await db.get(models_tickets.TicketChangeOverInvitation, ticket_id)
+
+
+async def get_ticket_owner(ticket_id: uuid.UUID) -> str | None:
+    async with get_TestingSessionLocal()() as db:
+        ticket = await cruds_tickets.get_ticket_by_id(ticket_id=ticket_id, db=db)
+        return ticket.user_id if ticket else None
+
+
+@pytest.mark.parametrize("email", ["", "not-an-email", "name@"])
+def test_ticket_request_change_over_with_invalid_email(email: str, client: TestClient):
+    response = client.post(
+        "/tickets/user/me/tickets/change-over/request",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={"ticket_id": str(ticket_for_user_with_answer.id), "email": email},
+    )
+    assert response.status_code == 422
+
+
+async def test_ticket_request_change_over_with_uppercase_email(client: TestClient):
+    receiver = await create_user_with_groups(
+        groups=[],
+        email="firstname.name@etu.ec-lyon.fr",
+    )
+    ticket = await add_ticket()
+
+    response = client.post(
+        "/tickets/user/me/tickets/change-over/request",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={"ticket_id": str(ticket.id), "email": " Firstname.Name@etu.ec-lyon.fr "},
+    )
+
+    assert response.status_code == 204
+    invitation = await get_invitation(ticket.id)
+    assert invitation is not None
+    assert invitation.new_user_id == receiver.id
+
+
+async def test_ticket_request_change_over_does_not_reveal_accounts(client: TestClient):
+    responses = []
+    for email in (
+        seller_can_manage_event_user.email,
+        user.email,
+        "non-existing@etu.ec-lyon.fr",
+    ):
+        ticket = await add_ticket()
+        await add_object_to_db(
+            models_tickets.TicketChangeOverInvitation(
+                ticket_id=ticket.id,
+                new_user_id=structure_manager_user.id,
+                token=f"previous_{ticket.id}",
+            ),
+        )
+
+        response = client.post(
+            "/tickets/user/me/tickets/change-over/request",
+            headers={"Authorization": f"Bearer {user_token}"},
+            json={"ticket_id": str(ticket.id), "email": email},
+        )
+
+        responses.append(
+            (response.status_code, response.content, response.headers.multi_items()),
+        )
+        # The previous invitation is always removed
+        accept_response = client.get(
+            f"/tickets/user/me/tickets/change-over/accept?token=previous_{ticket.id}",
+            follow_redirects=False,
+        )
+        assert "ticket_change_over_invalid" in accept_response.headers["location"]
+
+    assert responses[0][0] == 204
+    assert responses[0] == responses[1] == responses[2]
+
+
 async def test_ticket_request_change_over(
     client: TestClient,
     mocker: MockerFixture,
@@ -1137,7 +1516,43 @@ async def test_ticket_request_change_over(
     assert "message?type=ticket_change_over_success" in response.headers["location"]
 
 
+async def test_ticket_request_change_over_for_scanned_ticket(client: TestClient):
+    ticket = await add_ticket(scanned=True)
+
+    # The answer should not depend on the existence of an account
+    for email in (seller_can_manage_event_user.email, "non-existing@etu.ec-lyon.fr"):
+        response = client.post(
+            "/tickets/user/me/tickets/change-over/request",
+            headers={"Authorization": f"Bearer {user_token}"},
+            json={"ticket_id": str(ticket.id), "email": email},
+        )
+        assert response.status_code == 400
+        assert response.json()["detail"] == "A scanned ticket can not be transferred"
+
+    assert await get_invitation(ticket.id) is None
+
+
 # ticket_accept_change_over
+
+
+async def test_ticket_accept_change_over_for_scanned_ticket(client: TestClient):
+    ticket = await add_ticket(scanned=True)
+    await add_object_to_db(
+        models_tickets.TicketChangeOverInvitation(
+            ticket_id=ticket.id,
+            new_user_id=seller_can_manage_event_user.id,
+            token="scanned_ticket_token",
+        ),
+    )
+
+    response = client.get(
+        "/tickets/user/me/tickets/change-over/accept?token=scanned_ticket_token",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 307
+    assert "message?type=ticket_change_over_invalid" in response.headers["location"]
+    assert await get_ticket_owner(ticket.id) == user.id
 
 
 def test_ticket_accept_change_over_with_invalid_token(client: TestClient):
@@ -1184,6 +1599,47 @@ def test_get_event_admin(client: TestClient):
     assert len(event["categories"]) > 0
     assert event["tickets_sold"] == 1
     assert event["tickets_in_checkout"] == 0
+
+
+async def test_get_event_admin_counts_the_tickets_of_each_session(client: TestClient):
+    event = await add_event()
+    for session, paid in (
+        (event.sessions[0], True),
+        (event.sessions[0], True),
+        (event.sessions[0], False),
+        (event.sessions[1], True),
+    ):
+        await add_object_to_db(
+            models_tickets.Checkout(
+                id=uuid.uuid4(),
+                category_id=event.categories[0].id,
+                session_id=session.id,
+                event_id=event.id,
+                user_id=user.id,
+                price=1000,
+                scanned=False,
+                paid=paid,
+                expiration=datetime.now(tz=UTC) + timedelta(hours=1),
+                answers=[],
+            ),
+        )
+
+    response = client.get(
+        f"/tickets/admin/events/{event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    counts = {
+        session["id"]: (session["tickets_sold"], session["tickets_in_checkout"])
+        for session in data["sessions"]
+    }
+    assert counts == {
+        str(event.sessions[0].id): (2, 1),
+        str(event.sessions[1].id): (1, 0),
+    }
+    assert (data["tickets_sold"], data["tickets_in_checkout"]) == (3, 1)
 
 
 # create_event
@@ -2182,6 +2638,48 @@ async def test_delete_session(client: TestClient):
     assert str(session_without_tickets.id) not in session_ids
 
 
+@pytest.mark.parametrize("deleted_object", ["session", "category", "event"])
+async def test_delete_with_an_expired_checkout_and_its_answers(
+    deleted_object: str,
+    client: TestClient,
+):
+    event = await add_event(questions=[(AnswerType.TEXT, None, False, False)])
+    checkout_id = uuid.uuid4()
+    await add_object_to_db(
+        models_tickets.Checkout(
+            id=checkout_id,
+            category_id=event.categories[0].id,
+            session_id=event.sessions[0].id,
+            event_id=event.id,
+            user_id=user.id,
+            price=1000,
+            scanned=False,
+            paid=False,
+            expiration=datetime.now(tz=UTC) - timedelta(hours=1),
+            answers=[
+                models_tickets.Answer(
+                    id=uuid.uuid4(),
+                    question_id=event.questions[0].id,
+                    checkout_id=checkout_id,
+                    answer="Test Answer",
+                ),
+            ],
+        ),
+    )
+    path = {
+        "session": f"/sessions/{event.sessions[0].id}",
+        "category": f"/categories/{event.categories[0].id}",
+        "event": "",
+    }[deleted_object]
+
+    response = client.delete(
+        f"/tickets/admin/events/{event.id}{path}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+    )
+
+    assert response.status_code == 204
+
+
 # delete_category
 
 
@@ -2325,6 +2823,53 @@ def test_get_event_tickets_csv(client: TestClient):
         headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
     )
     assert response.status_code == 200
+
+
+async def test_get_event_tickets_csv_escapes_formulas(client: TestClient):
+    event = await add_event(
+        questions=[
+            (AnswerType.TEXT, None, False, False),
+            (AnswerType.NUMBER, None, False, False),
+        ],
+    )
+    buyer = await create_user_with_groups(groups=[], name="@name", firstname="+name")
+    checkout_id = uuid.uuid4()
+    await add_object_to_db(
+        models_tickets.Checkout(
+            id=checkout_id,
+            category_id=event.categories[0].id,
+            session_id=event.sessions[0].id,
+            event_id=event.id,
+            user_id=buyer.id,
+            price=1000,
+            scanned=False,
+            paid=True,
+            expiration=datetime.now(tz=UTC),
+            answers=[
+                models_tickets.Answer(
+                    id=uuid.uuid4(),
+                    question_id=question.id,
+                    checkout_id=checkout_id,
+                    answer="=1+1" if question.answer_type == AnswerType.TEXT else "-5",
+                )
+                for question in event.questions
+            ],
+        ),
+    )
+
+    response = client.get(
+        f"/tickets/admin/events/{event.id}/tickets/csv",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+    )
+
+    assert response.status_code == 200
+    headers, row = csv.reader(StringIO(response.text), delimiter=";")
+    ticket = dict(zip(headers, row, strict=False))
+    assert ticket["User Name"] == "'@name"
+    assert ticket["User Firstname"] == "'+name"
+    assert ticket["Session Name"] == "Session 0"
+    # The order of the questions is not guaranteed
+    assert sorted(row[-2:]) == ["'=1+1", "-5"]
 
 
 # check_ticket

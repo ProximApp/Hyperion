@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, not_, or_, update
+from sqlalchemy import ColumnElement, func, not_, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.sql import delete, select
@@ -1014,17 +1014,38 @@ async def delete_question(
     )
 
 
+async def delete_expired_checkouts(
+    criterion: ColumnElement[bool],
+    db: AsyncSession,
+):
+    """
+    Delete the expired unpaid checkouts matching the criterion, with their answers
+    """
+    expired_checkouts_ids = select(models_tickets.Checkout.id).where(
+        criterion,
+        not_(models_tickets.Checkout.paid),
+        models_tickets.Checkout.expiration < datetime.now(UTC),
+    )
+    await db.execute(
+        delete(models_tickets.Answer).where(
+            models_tickets.Answer.checkout_id.in_(expired_checkouts_ids),
+        ),
+    )
+    await db.execute(
+        delete(models_tickets.Checkout).where(
+            models_tickets.Checkout.id.in_(expired_checkouts_ids),
+        ),
+    )
+
+
 async def delete_session(
     session_id: UUID,
     db: AsyncSession,
 ):
     # Delete all expired unpaid checkouts for the session before deleting the session itself
-    await db.execute(
-        delete(models_tickets.Checkout).where(
-            models_tickets.Checkout.session_id == session_id,
-            not_(models_tickets.Checkout.paid),
-            models_tickets.Checkout.expiration < datetime.now(UTC),
-        ),
+    await delete_expired_checkouts(
+        models_tickets.Checkout.session_id == session_id,
+        db=db,
     )
 
     await db.execute(
@@ -1039,12 +1060,9 @@ async def delete_category(
     db: AsyncSession,
 ):
     # Delete all expired unpaid checkouts for the category before deleting the category itself
-    await db.execute(
-        delete(models_tickets.Checkout).where(
-            models_tickets.Checkout.category_id == category_id,
-            not_(models_tickets.Checkout.paid),
-            models_tickets.Checkout.expiration < datetime.now(UTC),
-        ),
+    await delete_expired_checkouts(
+        models_tickets.Checkout.category_id == category_id,
+        db=db,
     )
 
     await db.execute(
@@ -1059,12 +1077,9 @@ async def delete_event(
     db: AsyncSession,
 ):
     # Delete all expired unpaid checkouts for the event before deleting the event itself
-    await db.execute(
-        delete(models_tickets.Checkout).where(
-            models_tickets.Checkout.event_id == event_id,
-            not_(models_tickets.Checkout.paid),
-            models_tickets.Checkout.expiration < datetime.now(UTC),
-        ),
+    await delete_expired_checkouts(
+        models_tickets.Checkout.event_id == event_id,
+        db=db,
     )
 
     await db.execute(
