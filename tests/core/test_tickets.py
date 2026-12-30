@@ -16,7 +16,12 @@ from app.core.groups.groups_type import GroupType
 from app.core.memberships import models_memberships
 from app.core.mypayment import models_mypayment
 from app.core.mypayment.types_mypayment import WalletType
-from app.core.tickets import cruds_tickets, models_tickets, utils_tickets
+from app.core.tickets import (
+    cruds_tickets,
+    models_tickets,
+    schemas_tickets,
+    utils_tickets,
+)
 from app.core.tickets.endpoints_tickets import TicketsPermissions
 from app.core.tickets.types_tickets import AnswerType
 from app.core.users import models_users
@@ -1507,13 +1512,102 @@ async def test_ticket_request_change_over(
     assert response.status_code == 204
     generate_token_patch.assert_called()
 
-    response = client.get(
-        "/tickets/user/me/tickets/change-over/accept?token=token",
-        follow_redirects=False,
+    accept_url = "/tickets/user/me/tickets/change-over/accept?token=token"
+
+    # Opening the link, which may be done by a mail scanner, does not accept the transfer
+    for _ in range(2):
+        response = client.get(accept_url, follow_redirects=False)
+        assert response.status_code == 200
+        assert '<form method="post">' in response.text
+        assert seller_can_manage_event_user.email not in response.text
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert await get_ticket_owner(ticket_to_transfer.id) == user.id
+
+    send_notification_patch = mocker.patch(
+        "app.core.tickets.endpoints_tickets.NotificationTool.send_notification_to_user",
     )
 
+    # The button may be clicked twice
+    for _ in range(2):
+        response = client.post(accept_url, follow_redirects=False)
+        assert response.status_code == 303
+        assert "message?type=ticket_change_over_success" in response.headers["location"]
+        assert (
+            await get_ticket_owner(ticket_to_transfer.id)
+            == seller_can_manage_event_user.id
+        )
+    # The previous and the new owner
+    assert send_notification_patch.call_count == 2
+
+    response = client.get(accept_url, follow_redirects=False)
     assert response.status_code == 307
     assert "message?type=ticket_change_over_success" in response.headers["location"]
+
+
+async def test_ticket_change_over_confirmation_escapes_the_event_name(
+    client: TestClient,
+):
+    event = await add_event()
+    async with get_TestingSessionLocal()() as db:
+        await cruds_tickets.update_event(
+            event_id=event.id,
+            event_update=schemas_tickets.EventUpdate(name="<script>alert(1)</script>"),
+            db=db,
+        )
+        await db.commit()
+    ticket = models_tickets.Checkout(
+        id=uuid.uuid4(),
+        category_id=event.categories[0].id,
+        session_id=event.sessions[0].id,
+        event_id=event.id,
+        user_id=user.id,
+        price=0,
+        scanned=False,
+        paid=True,
+        expiration=datetime.now(tz=UTC) + timedelta(hours=1),
+        answers=[],
+    )
+    await add_object_to_db(ticket)
+    await add_object_to_db(
+        models_tickets.TicketChangeOverInvitation(
+            ticket_id=ticket.id,
+            new_user_id=seller_can_manage_event_user.id,
+            token="escaped_token",
+        ),
+    )
+
+    response = client.get(
+        "/tickets/user/me/tickets/change-over/accept?token=escaped_token",
+    )
+
+    assert response.status_code == 200
+    assert "<script>" not in response.text
+    assert "&lt;script&gt;" in response.text
+
+
+async def test_ticket_accept_change_over_after_a_new_request(client: TestClient):
+    """The owner sends the ticket to someone else while the page is open"""
+    ticket = await add_ticket()
+    await add_object_to_db(
+        models_tickets.TicketChangeOverInvitation(
+            ticket_id=ticket.id,
+            new_user_id=seller_can_manage_event_user.id,
+            token="replaced_token",
+        ),
+    )
+    accept_url = "/tickets/user/me/tickets/change-over/accept?token=replaced_token"
+    assert client.get(accept_url).status_code == 200
+
+    response = client.post(
+        "/tickets/user/me/tickets/change-over/request",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={"ticket_id": str(ticket.id), "email": "non-existing@etu.ec-lyon.fr"},
+    )
+    assert response.status_code == 204
+
+    response = client.post(accept_url, follow_redirects=False)
+    assert "message?type=ticket_change_over_invalid" in response.headers["location"]
+    assert await get_ticket_owner(ticket.id) == user.id
 
 
 async def test_ticket_request_change_over_for_scanned_ticket(client: TestClient):
@@ -1535,32 +1629,44 @@ async def test_ticket_request_change_over_for_scanned_ticket(client: TestClient)
 # ticket_accept_change_over
 
 
-async def test_ticket_accept_change_over_for_scanned_ticket(client: TestClient):
+@pytest.mark.parametrize(("method", "status_code"), [("GET", 307), ("POST", 303)])
+async def test_ticket_accept_change_over_for_scanned_ticket(
+    method: str,
+    status_code: int,
+    client: TestClient,
+):
     ticket = await add_ticket(scanned=True)
     await add_object_to_db(
         models_tickets.TicketChangeOverInvitation(
             ticket_id=ticket.id,
             new_user_id=seller_can_manage_event_user.id,
-            token="scanned_ticket_token",
+            token=f"scanned_ticket_token_{method}",
         ),
     )
 
-    response = client.get(
-        "/tickets/user/me/tickets/change-over/accept?token=scanned_ticket_token",
+    response = client.request(
+        method,
+        f"/tickets/user/me/tickets/change-over/accept?token=scanned_ticket_token_{method}",
         follow_redirects=False,
     )
 
-    assert response.status_code == 307
+    assert response.status_code == status_code
     assert "message?type=ticket_change_over_invalid" in response.headers["location"]
     assert await get_ticket_owner(ticket.id) == user.id
 
 
-def test_ticket_accept_change_over_with_invalid_token(client: TestClient):
-    response = client.get(
+@pytest.mark.parametrize(("method", "status_code"), [("GET", 307), ("POST", 303)])
+def test_ticket_accept_change_over_with_invalid_token(
+    method: str,
+    status_code: int,
+    client: TestClient,
+):
+    response = client.request(
+        method,
         "/tickets/user/me/tickets/change-over/accept?token=invalid_token",
         follow_redirects=False,
     )
-    assert response.status_code == 307
+    assert response.status_code == status_code
     assert "message?type=ticket_change_over_invalid" in response.headers["location"]
 
 

@@ -11,9 +11,10 @@ from fastapi import (
     BackgroundTasks,
     Depends,
     HTTPException,
+    Request,
     Response,
 )
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,6 +47,7 @@ from app.types.upload import FILE_RESPONSE
 from app.utils.communication.notifications import NotificationTool
 from app.utils.exports import escape_csv_formula
 from app.utils.mail.mailworker import send_email
+from app.utils.tools import templates
 
 router = APIRouter(tags=["Tickets"])
 
@@ -462,9 +464,87 @@ async def ticket_request_change_over(
         )
 
 
+def get_change_over_message_response(
+    message_type: calypsso.TypeMessage,
+    settings: Settings,
+    status_code: int,
+) -> RedirectResponse:
+    return RedirectResponse(
+        url=settings.CLIENT_URL
+        + calypsso.get_message_relative_url(message_type=message_type),
+        status_code=status_code,
+    )
+
+
 @router.get(
     "/tickets/user/me/tickets/change-over/accept",
-    status_code=307,
+    response_class=HTMLResponse,
+    status_code=200,
+)
+async def get_ticket_change_over_confirmation(
+    request: Request,
+    token: str,
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    """
+    Return a page asking the user to confirm that they accept a ticket transfer.
+
+    This endpoint must not accept the transfer: the link is sent by email, and may be opened by a mail scanner.
+    """
+    invitation = await cruds_tickets.get_ticket_change_over_invitation_by_token(
+        token=token,
+        db=db,
+    )
+    if invitation is None:
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_invalid,
+            settings=settings,
+            status_code=307,
+        )
+
+    ticket = await cruds_tickets.get_ticket_by_id(
+        ticket_id=invitation.ticket_id,
+        db=db,
+    )
+    if ticket is None:
+        raise ObjectExpectedInDbNotFoundError("ticket", invitation.ticket_id)
+    if ticket.user_id == invitation.new_user_id:
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_success,
+            settings=settings,
+            status_code=307,
+        )
+    if ticket.scanned:
+        # The ticket was used after the invitation was sent
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_invalid,
+            settings=settings,
+            status_code=307,
+        )
+
+    event = await cruds_tickets.get_event_simple_by_id(
+        event_id=ticket.event_id,
+        db=db,
+    )
+    if event is None:
+        raise ObjectExpectedInDbNotFoundError("event", ticket.event_id)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="ticket_change_over_confirmation.html",
+        context={
+            "application_name": settings.school.application_name,
+            "event_name": event.name,
+        },
+        # The url contains the token
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
+@router.post(
+    "/tickets/user/me/tickets/change-over/accept",
+    status_code=303,
 )
 async def ticket_accept_change_over(
     token: str,
@@ -481,11 +561,10 @@ async def ticket_accept_change_over(
     )
 
     if invitation is None:
-        return RedirectResponse(
-            url=settings.CLIENT_URL
-            + calypsso.get_message_relative_url(
-                message_type=calypsso.TypeMessage.ticket_change_over_invalid,
-            ),
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_invalid,
+            settings=settings,
+            status_code=303,
         )
 
     ticket = await cruds_tickets.get_ticket_by_id(
@@ -494,13 +573,19 @@ async def ticket_accept_change_over(
     )
     if ticket is None:
         raise ObjectExpectedInDbNotFoundError("ticket", invitation.ticket_id)
+    if ticket.user_id == invitation.new_user_id:
+        # The transfer was already accepted, the button may have been clicked twice
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_success,
+            settings=settings,
+            status_code=303,
+        )
     if ticket.scanned:
         # The ticket was used after the invitation was sent
-        return RedirectResponse(
-            url=settings.CLIENT_URL
-            + calypsso.get_message_relative_url(
-                message_type=calypsso.TypeMessage.ticket_change_over_invalid,
-            ),
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_invalid,
+            settings=settings,
+            status_code=303,
         )
     event = await cruds_tickets.get_event_simple_by_id(
         event_id=ticket.event_id,
@@ -511,11 +596,8 @@ async def ticket_accept_change_over(
 
     previous_user_id = ticket.user_id
 
-    await cruds_tickets.delete_ticket_change_over_invitation(
-        ticket_id=invitation.ticket_id,
-        db=db,
-    )
-
+    # We keep the invitation, to be able to answer that the transfer was accepted if the user clicks twice.
+    # It will be deleted if the new owner asks for another transfer.
     await cruds_tickets.change_ticket_owner(
         ticket_id=invitation.ticket_id,
         new_user_id=invitation.new_user_id,
@@ -542,11 +624,10 @@ async def ticket_accept_change_over(
         message=message,
     )
 
-    return RedirectResponse(
-        url=settings.CLIENT_URL
-        + calypsso.get_message_relative_url(
-            message_type=calypsso.TypeMessage.ticket_change_over_success,
-        ),
+    return get_change_over_message_response(
+        message_type=calypsso.TypeMessage.ticket_change_over_success,
+        settings=settings,
+        status_code=303,
     )
 
 
