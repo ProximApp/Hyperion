@@ -3,7 +3,7 @@ import hashlib
 import json
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any, Literal
@@ -116,6 +116,24 @@ class RedisEventTool:
         if type(t) == "table" then return t.ok end
         return t
     end
+    local function valid_stock_integer(raw)
+        if raw == "0" then return true end
+        local negative = string.sub(raw, 1, 1) == "-"
+        local digits = negative and string.sub(raw, 2) or raw
+        if not string.match(digits, "^[1-9][0-9]*$") then return false end
+        if #digits > 19 then return false end
+        if #digits == 19 then
+            local limit = negative and "9223372036854775808" or "9223372036854775807"
+            if digits > limit then return false end
+        end
+        return true
+    end
+    if not valid_stock_integer(ARGV[1]) or not requested_qty or requested_qty <= 0 then
+        return "REDIS_STATE_ERROR:quantity"
+    end
+    if #ARGV[1] > 16 or (#ARGV[1] == 16 and ARGV[1] > "9007199254740991") then
+        return "REDIS_STATE_ERROR:quantity"
+    end
     -- Validate key types before the first mutation; Lua scripts are atomic but do NOT roll back
     -- earlier writes when a later Redis command errors.
     for i = 1, 3 do
@@ -134,20 +152,21 @@ class RedisEventTool:
         if limited[i] then
             local raw = redis.call("GET", stock_keys[i])
             if raw == false then return "STOCK_NOT_INITIALIZED:" .. labels[i] end
+            if not valid_stock_integer(raw) then return "REDIS_STATE_ERROR:stock_value_" .. labels[i] end
             if tonumber(raw) < requested_qty then return "SOLD_OUT_OR_INSUFFICIENT_STOCK:" .. labels[i] end
         end
     end
 
     for i = 1, 3 do
         if limited[i] then
-            redis.call("DECRBY", stock_keys[i], requested_qty)
+            redis.call("DECRBY", stock_keys[i], ARGV[1])
         end
     end
 
     local expires_at = current_timestamp + ttl_seconds
     local key_ttl = ttl_seconds + key_ttl_margin
     redis.call("HSET", held_key,
-        "qty", requested_qty, "timestamp", current_timestamp, "user_id", user_id,
+        "qty", ARGV[1], "timestamp", current_timestamp, "user_id", user_id,
         "checkout_id", checkout_id, "status", "pending", "expires_at", expires_at,
         "user_hold_key", user_hold_key,
         "stock_event", stock_keys[1],
@@ -162,7 +181,7 @@ class RedisEventTool:
     -- HOLD is emitted inside the reservation script: there is no request-path dual-write gap.
     redis.call("XADD", stream_key, "*",
         "action", "HOLD", "checkout_id", checkout_id, "user_id", user_id,
-        "qty", requested_qty, "ts", current_timestamp, "expires_at", expires_at,
+        "qty", ARGV[1], "ts", current_timestamp, "expires_at", expires_at,
         "payload", payload)
     return "RESERVED"
     """
@@ -187,39 +206,33 @@ class RedisEventTool:
         if late then return "CONFIRMED_LATE" end
         return "ALREADY_CONFIRMED"
     end
-    if status ~= "pending" and status ~= "released" then return "HOLD_NOT_FOUND" end
+    if status == "released" then return "HOLD_RELEASED" end
+    if status == "payment_review" then return "HOLD_EXPIRED" end
+    if status ~= "pending" then return "HOLD_NOT_FOUND" end
 
     local function keytype(key)
         local t = redis.call("TYPE", key)
         if type(t) == "table" then return t.ok end
         return t
     end
-
-    local was_released = status == "released"
-    local f = redis.call("HMGET", held_key, "user_id", "qty", "expires_at", "user_hold_key", "payload",
-        "stock_event", "stock_category", "stock_session", "released_stock_applied")
-
-    if was_released and f[9] == "1" then
-        for i = 6, 8 do
-            if f[i] and f[i] ~= "" then
-                local t = keytype(f[i])
-                if t ~= "none" and t ~= "string" then return "CONFIRM_PUBLISH_FAILED" end
-            end
+    local exp_type, stream_type = keytype(exp_zset_key), keytype(stream_key)
+    if exp_type ~= "none" and exp_type ~= "zset" then return "CONFIRM_PUBLISH_FAILED" end
+    if stream_type ~= "none" and stream_type ~= "stream" then return "CONFIRM_PUBLISH_FAILED" end
+    local f = redis.call("HMGET", held_key, "user_id", "qty", "expires_at", "user_hold_key", "payload")
+    if not f[1] or not f[2] or not f[5] then return "CONFIRM_PUBLISH_FAILED" end
+    if not tonumber(f[3]) then return "CONFIRM_PUBLISH_FAILED" end
+    local user_type = f[4] and f[4] ~= "" and keytype(f[4]) or "none"
+    if user_type ~= "none" and user_type ~= "string" then return "CONFIRM_PUBLISH_FAILED" end
+    if now_ts > tonumber(f[3]) and ARGV[4] ~= "1" then
+        redis.call("PERSIST", held_key)
+        redis.call("HSET", held_key, "status", "payment_review")
+        redis.call("ZREM", exp_zset_key, checkout_id)
+        if f[4] and f[4] ~= "" and redis.call("GET", f[4]) == checkout_id then
+            redis.call("PERSIST", f[4])
         end
-        -- Reclaim the stock that was restored when the hold was released.
-        redis.call("HSET", held_key, "released_stock_applied", "0")
-        local qty = tonumber(f[2])
-        for i = 6, 8 do
-            if f[i] and f[i] ~= "" then
-                if redis.call("EXISTS", f[i]) == 1 then
-                    redis.call("DECRBY", f[i], qty)
-                end
-            end
-        end
+        return "HOLD_EXPIRED"
     end
-
-    -- If it was released, payment is authoritative but stock may already have been sold again.
-    redis.call("HSET", held_key, "status", "paid", "late_confirmed", was_released and "1" or "0")
+    redis.call("HSET", held_key, "status", "paid", "late_confirmed", "0")
     redis.call("EXPIRE", held_key, retention)
     redis.call("ZREM", exp_zset_key, checkout_id)
     if f[4] and f[4] ~= "" and redis.call("GET", f[4]) == checkout_id then redis.call("DEL", f[4]) end
@@ -228,7 +241,6 @@ class RedisEventTool:
         "qty", f[2], "ts", now_ts, "expires_at", f[3], "payload", f[5])
     if type(result) == "table" and result.err then return "CONFIRM_PUBLISH_FAILED" end
     redis.call("HSET", held_key, "confirm_event_published", "1")
-    if was_released then return "CONFIRMED_LATE" end
     return "CONFIRMED"
     """
 
@@ -243,7 +255,7 @@ class RedisEventTool:
     local f = redis.call("HMGET", held_key, "status", "user_id", "qty", "expires_at",
         "user_hold_key", "payload", "stock_event", "stock_category", "stock_session",
         "release_event_published", "released_stock_applied", "released_at")
-    if f[1] == "paid" then
+    if f[1] == "paid" or f[1] == "payment_review" then
         redis.call("ZREM", exp_zset_key, checkout_id)
         return "NOT_PENDING"
     end
@@ -267,13 +279,51 @@ class RedisEventTool:
         if type(t) == "table" then return t.ok end
         return t
     end
+    local function valid_stock_integer(raw)
+        if raw == "0" then return true end
+        local negative = string.sub(raw, 1, 1) == "-"
+        local digits = negative and string.sub(raw, 2) or raw
+        if not string.match(digits, "^[1-9][0-9]*$") then return false end
+        if #digits > 19 then return false end
+        if #digits == 19 then
+            local limit = negative and "9223372036854775808" or "9223372036854775807"
+            if digits > limit then return false end
+        end
+        return true
+    end
+    local function addition_overflows(raw, quantity)
+        if string.sub(raw, 1, 1) == "-" then return false end
+        local stock_index, qty_index, carry = #raw, #quantity, 0
+        local digits = {}
+        while stock_index > 0 or qty_index > 0 or carry > 0 do
+            local stock_digit = stock_index > 0 and tonumber(string.sub(raw, stock_index, stock_index)) or 0
+            local qty_digit = qty_index > 0 and tonumber(string.sub(quantity, qty_index, qty_index)) or 0
+            local sum = stock_digit + qty_digit + carry
+            digits[#digits + 1] = tostring(sum % 10)
+            carry = math.floor(sum / 10)
+            stock_index = stock_index - 1
+            qty_index = qty_index - 1
+        end
+        local result = string.reverse(table.concat(digits))
+        return #result > 19 or (#result == 19 and result > "9223372036854775807")
+    end
     local exp_type, stream_type = keytype(exp_zset_key), keytype(stream_key)
     if exp_type ~= "none" and exp_type ~= "zset" then return "RELEASE_PUBLISH_FAILED" end
     if stream_type ~= "none" and stream_type ~= "stream" then return "RELEASE_PUBLISH_FAILED" end
+    local user_type = f[5] and f[5] ~= "" and keytype(f[5]) or "none"
+    if user_type ~= "none" and user_type ~= "string" then return "RELEASE_PUBLISH_FAILED" end
+    if not f[3] or not valid_stock_integer(f[3]) or tonumber(f[3]) <= 0 then return "RELEASE_PUBLISH_FAILED" end
+    if #f[3] > 16 or (#f[3] == 16 and f[3] > "9007199254740991") then return "RELEASE_PUBLISH_FAILED" end
     for i = 7, 9 do
         if f[i] and f[i] ~= "" then
             local t = keytype(f[i])
             if t ~= "none" and t ~= "string" then return "RELEASE_PUBLISH_FAILED" end
+            if t == "string" then
+                local raw = redis.call("GET", f[i])
+                if not valid_stock_integer(raw) or addition_overflows(raw, f[3]) then
+                    return "RELEASE_PUBLISH_FAILED"
+                end
+            end
         end
     end
     -- Publish first. If XADD fails, stock remains held and the ZSET will trigger another attempt.
@@ -288,12 +338,11 @@ class RedisEventTool:
     -- capacity leak (fail-closed) over restoring the same stock twice. Reconciliation must monitor it.
     if f[11] ~= "1" then
         redis.call("HSET", held_key, "released_stock_applied", "1")
-        local qty = tonumber(f[3])
         for i = 7, 9 do
             if f[i] and f[i] ~= "" then
                 -- We give the stock back only if the counter still exists as inexistent means unlimited.
                 if redis.call("EXISTS", f[i]) == 1 then
-                    redis.call("INCRBY", f[i], qty)
+                    redis.call("INCRBY", f[i], f[3])
                 end
             end
         end
@@ -440,7 +489,7 @@ class RedisEventTool:
                 compensation = await self.release_hold(checkout_id)
                 if compensation == "RELEASE_PUBLISH_FAILED":
                     hyperion_error_logger.critical(
-                        "Could not publish RELEASE while compensating checkout %s; stock may remain held",
+                        "Could not safely release checkout %s during compensation; stock may remain held",
                         checkout_id,
                     )
             except Exception:
@@ -462,6 +511,8 @@ class RedisEventTool:
         self,
         checkout_id: UUID,
         raise_on_fail: bool = False,
+        *,
+        free_checkout: bool = False,
     ) -> str:
         """Confirm a hold and retry the Lua transition if a partial Redis error is surfaced."""
         last_error: Exception | None = None
@@ -479,6 +530,7 @@ class RedisEventTool:
                         str(checkout_id),
                         int(time.time()),
                         self.CONFIRMED_HOLD_RETENTION_SECONDS,
+                        "1" if free_checkout else "0",
                     ],
                 )
                 if status != "CONFIRM_PUBLISH_FAILED":
@@ -894,7 +946,7 @@ class RedisEventTool:
 
         for checkout_uuid, status, qty, stock_map, _payload_str in holds:
             if stock_map.get(target_field) == target_stock_key:
-                if status in ("pending", "paid"):
+                if status in ("pending", "paid", "payment_review"):
                     total_qty += qty
                     matching_checkout_ids.append(checkout_uuid)
                 elif status == "released":
@@ -973,7 +1025,10 @@ class RedisEventTool:
         question_id_str = str(question_id)
         redis_answers = 0
         for _cid, status, _qty, _stock_map, payload_str in holds:
-            if status in ("pending", "paid") and question_id_str in payload_str:
+            if (
+                status in ("pending", "paid", "payment_review")
+                and question_id_str in payload_str
+            ):
                 try:
                     payload = schemas_tickets.CheckoutPayload.model_validate_json(
                         payload_str,
@@ -1009,7 +1064,7 @@ class RedisEventTool:
         db_used = await count_used_db_func(exclude_ids=redis_checkout_ids)
         total_used = db_used + redis_qty
 
-        await self.redis_client.set(key, max(quota - total_used, 0), nx=True)
+        await self.redis_client.set(key, quota - total_used, nx=True)
 
     async def _initialize_stock_counters(
         self,
@@ -1141,7 +1196,7 @@ class RedisEventTool:
                 1,
                 lock_key,
                 lock_token,
-            )
+            )  # ty: ignore[invalid-await]
 
     async def warm_up_active_events(self, db: AsyncSession) -> int:
         """Pre-warm every open or upcoming event at startup and refresh the active event IDs cache."""
@@ -1162,7 +1217,7 @@ class RedisEventTool:
         self,
         key: str,
         quota: int | None,
-        count_used_func: Any,
+        count_used_func: Callable[[], Awaitable[int]],
     ) -> bool:
         """
         Check if a stock key is sold out in O(1) using Redis counters, falling back to initializing
@@ -1178,7 +1233,7 @@ class RedisEventTool:
             return int(to_str(raw)) <= 0
 
         used = await count_used_func()
-        remaining = max(quota - used, 0)
+        remaining = quota - used
         await self.redis_client.set(key, remaining, nx=True)
         return remaining <= 0
 
@@ -1196,7 +1251,7 @@ class RedisEventTool:
         for checkout_uuid, status, qty, stock_map, _payload_str in holds:
             if stock_map.get(target_field) == target_stock_key:
                 tracked_ids.append(checkout_uuid)
-                if status == "pending":
+                if status in ("pending", "payment_review"):
                     pending_qty += qty
                 elif status == "paid":
                     paid_qty += qty

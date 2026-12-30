@@ -148,121 +148,80 @@ async def create_checkout(
     """
     Create a checkout for an open event
 
-    FAST PATH (RAM only, no session.commit()):
-      1. event / category / session / questions come from the Redis snapshot of the event,
-      2. one atomic Lua script (EVALSHA) checks the three stocks, decrements them and stores the hold,
-      3. the payment request is created (its deadline is already covered by the hold's TTL,
-         by the operational safety-margin invariant documented on CHECKOUT_HOLD_TTL_SECONDS),
-      4. an `ACTION: HOLD` event is appended to a Redis Stream and the response is returned.
-    PostgreSQL is updated later by the write-behind worker (worker_tickets.py), in batches.
+    The reservation script creates the hold and publishes HOLD before payment is requested.
+    PostgreSQL is updated later by the write-behind worker.
     """
-    now = datetime.now(UTC)
-
-    # 1. Configuration served from RAM. It replaces get_category_by_id, get_session_by_id,
-    #    get_questions_by_event_id and the SELECT ... FOR UPDATE lock on the event row.
     event = await redis_event_tool.get_event_snapshot(
         event_id=event_id,
         db=db,
     )
     if event is None:
         raise HTTPException(404, "Event not found")
-    if event.disabled:
-        raise HTTPException(400, "Event is disabled")
-    if event.open_datetime > now:
-        raise HTTPException(400, "Event is not open yet")
-    if event.close_datetime is not None and event.close_datetime <= now:
-        raise HTTPException(400, "Event is closed")
-
-    # A category or a session that does not belong to this event is reported as not found.
-    category = next(
-        (c for c in event.categories if c.id == checkout.category_id),
-        None,
-    )
-    if category is None:
-        raise HTTPException(404, "Category not found")
-    if category.disabled:
-        raise HTTPException(400, "Category is disabled")
-    session = next(
-        (s for s in event.sessions if s.id == checkout.session_id),
-        None,
-    )
-    if session is None:
-        raise HTTPException(404, "Session not found")
-    if session.disabled:
-        raise HTTPException(400, "Session is disabled")
-
-    if category.required_membership is not None:
-        has_membership = await utils_tickets.user_has_required_membership(
-            redis_event_tool=redis_event_tool,
-            association_membership_id=category.required_membership,
-            user_id=user.id,
-            db=db,
-        )
-        if not has_membership:
-            raise HTTPException(
-                400,
-                "User does not have required membership to choose this category",
-            )
-
-    price = utils_tickets.check_answer_validity_and_calculate_price(
-        questions=event.questions,
-        checkout=checkout,
-    )
-    price += category.price
-
     checkout_id = uuid.uuid4()
-
-    # Everything the write-behind worker needs to persist this checkout later.
-    # Answer ids are generated here so that replaying an event never inserts a duplicate.
-    payload_json = schemas_tickets.CheckoutPayload(
-        event_id=event_id,
-        category_id=category.id,
-        session_id=session.id,
-        price=price,
-        answers=[
-            schemas_tickets.CheckoutPayloadAnswer(
-                id=uuid.uuid4(),
-                question_id=answer.question_id,
-                answer=answer.answer.answer_value,
-            )
-            for answer in checkout.answers
-        ],
-    ).model_dump_json()
-
-    # Compute this once, before the first reserve call. It includes the relevant MyPayment request window,
-    # observed HelloAsso callback delivery lag, request-creation allowance and safety margin.
     hold_ttl_seconds = redis_event_tool.hold_ttl_for_request(
         checkout.mypayment_request_method,
     )
 
-    # Build checkout_id and payload_json as in the current endpoint, then reserve using the TTL above.
-    reservation = await redis_event_tool.reserve(
-        event=event,
-        category=category,
-        session=session,
-        user_id=user.id,
-        checkout_id=checkout_id,
-        payload_json=payload_json,
-        hold_ttl_seconds=hold_ttl_seconds,
-    )
-    if reservation.status == LuaResult.STOCK_NOT_INITIALIZED:
-        refreshed_event = await redis_event_tool.warm_up_event(
-            event_id=event_id,
-            db=db,
+    for attempt in range(2):
+        now = datetime.now(UTC)
+        if event.disabled:
+            raise HTTPException(400, "Event is disabled")
+        if event.open_datetime > now:
+            raise HTTPException(400, "Event is not open yet")
+        if event.close_datetime is not None and event.close_datetime <= now:
+            raise HTTPException(400, "Event is closed")
+
+        category = next(
+            (c for c in event.categories if c.id == checkout.category_id),
+            None,
         )
-        if refreshed_event is not None:
-            event = refreshed_event
-            category = (
-                next(
-                    (c for c in event.categories if c.id == checkout.category_id),
-                    None,
+        if category is None:
+            raise HTTPException(404, "Category not found")
+        if category.disabled:
+            raise HTTPException(400, "Category is disabled")
+        session = next(
+            (s for s in event.sessions if s.id == checkout.session_id),
+            None,
+        )
+        if session is None:
+            raise HTTPException(404, "Session not found")
+        if session.disabled:
+            raise HTTPException(400, "Session is disabled")
+
+        if category.required_membership is not None:
+            has_membership = await utils_tickets.user_has_required_membership(
+                redis_event_tool=redis_event_tool,
+                association_membership_id=category.required_membership,
+                user_id=user.id,
+                db=db,
+            )
+            if not has_membership:
+                raise HTTPException(
+                    400,
+                    "User does not have required membership to choose this category",
                 )
-                or category
+
+        price = (
+            category.price
+            + utils_tickets.check_answer_validity_and_calculate_price(
+                questions=event.questions,
+                checkout=checkout,
             )
-            session = (
-                next((s for s in event.sessions if s.id == checkout.session_id), None)
-                or session
-            )
+        )
+        payload_json = schemas_tickets.CheckoutPayload(
+            event_id=event_id,
+            category_id=category.id,
+            session_id=session.id,
+            price=price,
+            answers=[
+                schemas_tickets.CheckoutPayloadAnswer(
+                    id=uuid.uuid4(),
+                    question_id=answer.question_id,
+                    answer=answer.answer.answer_value,
+                )
+                for answer in checkout.answers
+            ],
+        ).model_dump_json()
         reservation = await redis_event_tool.reserve(
             event=event,
             category=category,
@@ -272,7 +231,13 @@ async def create_checkout(
             payload_json=payload_json,
             hold_ttl_seconds=hold_ttl_seconds,
         )
-    utils_tickets.raise_if_reservation_failed(reservation)
+        if reservation.status != LuaResult.STOCK_NOT_INITIALIZED or attempt == 1:
+            utils_tickets.raise_if_reservation_failed(reservation)
+            break
+        refreshed_event = await redis_event_tool.warm_up_event(event_id=event_id, db=db)
+        if refreshed_event is None:
+            raise HTTPException(404, "Event not found")
+        event = refreshed_event
 
     try:
         if price == 0:
@@ -281,6 +246,7 @@ async def create_checkout(
             await redis_event_tool.confirm_hold(
                 checkout_id=checkout_id,
                 raise_on_fail=True,
+                free_checkout=True,
             )
         else:
             payment_request_info = await mypayment_tool.request_payment(
@@ -313,7 +279,7 @@ async def create_checkout(
             )
             if release_status == "RELEASE_PUBLISH_FAILED":
                 hyperion_error_logger.critical(
-                    "Could not publish RELEASE during checkout compensation; checkout_id=%s",
+                    "Could not safely release checkout during compensation; checkout_id=%s",
                     checkout_id,
                 )
         except Exception:

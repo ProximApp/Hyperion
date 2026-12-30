@@ -129,17 +129,21 @@ class TicketsWriteBehindWorker:
 
     async def run(self, stop_event: asyncio.Event | None = None) -> None:
         stop_event = stop_event or asyncio.Event()
-        await self._ensure_group()
         logger.info("Tickets write-behind worker %s started", self.consumer_name)
 
         buffer: list[tuple[str, dict[Any, Any]]] = []
         first_buffered_at = 0.0
         last_claim_at = float("-inf")
         backoff = 1.0
+        group_ready = False
 
         try:
             while not stop_event.is_set():
                 try:
+                    if not group_ready:
+                        await self._ensure_group()
+                        group_ready = True
+
                     # Recover entries left pending by a crashed consumer (or by a previous run of this one).
                     if time.monotonic() - last_claim_at >= self.claim_every_seconds:
                         last_claim_at = time.monotonic()
@@ -178,15 +182,20 @@ class TicketsWriteBehindWorker:
                             backoff = min(backoff * 2, 30.0)
                 except asyncio.CancelledError:
                     raise
+                except ResponseError as exc:
+                    if "NOGROUP" in str(exc):
+                        group_ready = False
+                    logger.exception("Tickets write-behind loop error")
+                    await asyncio.sleep(backoff)
+                    backoff = min(backoff * 2, 30.0)
                 except Exception:
                     logger.exception("Tickets write-behind loop error")
                     await asyncio.sleep(backoff)
                     backoff = min(backoff * 2, 30.0)
         finally:
             if buffer:
-                # Graceful shutdown: shield the final flush so task cancellation does not drop the batch.
                 try:
-                    await asyncio.shield(self._flush(buffer))
+                    await self._flush(buffer)
                 except Exception:
                     logger.exception(
                         "Tickets write-behind worker %s could not flush remaining buffer on shutdown",
@@ -314,7 +323,6 @@ class TicketsWriteBehindWorker:
         Returns False on a transient database failure: the buffer is left untouched and retried.
         `buffer` is updated in place.
         """
-        raw_by_id = dict(buffer)
         events: list[StreamEvent] = []
         malformed: set[str] = set()
         for message_id, fields in buffer:
@@ -341,7 +349,7 @@ class TicketsWriteBehindWorker:
                 "Batch of %d events failed, retrying them one by one",
                 len(events),
             )
-            return await self._persist_one_by_one(events, raw_by_id, buffer)
+            return await self._persist_one_by_one(events, buffer)
 
         await self._ack([event.message_id for event in events])
         logger.debug("Persisted a batch of %d tickets events", len(events))
@@ -351,7 +359,6 @@ class TicketsWriteBehindWorker:
     async def _persist_one_by_one(
         self,
         events: Sequence[StreamEvent],
-        raw_by_id: dict[str, dict[Any, Any]],
         buffer: list[tuple[str, dict[Any, Any]]],
     ) -> bool:
         for event in events:
@@ -362,10 +369,9 @@ class TicketsWriteBehindWorker:
                     return False
                 if not isinstance(exc, SQLAlchemyError):
                     raise
-                await self._dead_letter(
+                logger.exception(
+                    "Tickets event %s could not be persisted and remains pending for retry",
                     event.message_id,
-                    raw_by_id[event.message_id],
-                    f"database error: {exc.__class__.__name__}: {str(exc)[:300]}",
                 )
             else:
                 await self._ack([event.message_id])
@@ -517,7 +523,7 @@ async def _release_expired_batch(
             # The hold remains pending in the expiration ZSET; a later sweep retries it.
             still_in_zset += 1
             logger.error(
-                "Reaper could not publish RELEASE for hold %s; it will be retried",
+                "Reaper could not safely release hold %s; it will be retried",
                 checkout_id,
             )
         elif status == LuaResult.NOT_EXPIRED:

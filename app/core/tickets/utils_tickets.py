@@ -18,7 +18,6 @@ from app.core.tickets import (
 )
 from app.core.tickets.exceptions_tickets import (
     RedisUnavailableError,
-    TicketCheckoutNotFoundError,
     UnexpectedRedisConfirmationResultError,
 )
 from app.core.tickets.redis_event_tool import RedisEventTool
@@ -38,18 +37,10 @@ async def ticket_mypayment_callback(
     db: AsyncSession,
     redis_client: Redis | None = None,
 ) -> None:
-    """Confirm a ticket checkout after MyPayment has verified the payment.
-
-    Redis is the normal source of truth for the hold. SQL is only a safety fallback when the
-    hold has disappeared but the write-behind projection already contains the checkout.
-    A missing SQL row is an operational failure, not a successful payment acknowledgement.
-    """
+    """Confirm a payment or record an anomaly for manual reconciliation."""
     redis_client = redis_client if redis_client is not None else get_redis_client()
     if redis_client is None:
-        # Do not silently use the old direct-SQL path: it cannot restore/validate Redis stock.
-        # Raising a non-HTTP exception makes the MyPayment webhook transaction roll back.
         raise RedisUnavailableError(checkout_id)
-
     redis_tool = RedisEventTool(redis_client)
     status = await redis_tool.confirm_hold(checkout_id=checkout_id)
 
@@ -59,40 +50,27 @@ async def ticket_mypayment_callback(
     ):
         return
 
-    if status == LuaResult.CONFIRMED_LATE:
-        # The payment is authoritative, but the hold was already released and its stock may have
-        # been sold again. No automatic refund is available: persist the paid ticket and alert ops.
+    if status in (
+        LuaResult.HOLD_EXPIRED,
+        LuaResult.HOLD_RELEASED,
+        LuaResult.CONFIRMED_LATE,
+    ):
+        await cruds_tickets.record_payment_anomaly(checkout_id, status, db)
         hyperion_error_logger.critical(
-            "PAYMENT CONFIRMED AFTER TICKET HOLD RELEASED; possible overbooking; manual reconciliation required",
-            extra={"checkout_id": str(checkout_id)},
+            "Payment confirmed after ticket hold expiry or release; manual reconciliation required",
+            extra={"checkout_id": str(checkout_id), "status": status},
         )
         return
 
     if status == LuaResult.HOLD_NOT_FOUND:
-        # This can happen after Redis data loss/expiry. Only accept the SQL fallback if the checkout
-        # row already exists. The worker's CONFIRM event cannot be reconstructed without the payload.
-        updated = await cruds_tickets.mark_checkout_as_paid(
-            checkout_id=checkout_id,
-            db=db,
-        )
-        if updated:
-            ticket = await cruds_tickets.get_ticket_by_id(
-                ticket_id=checkout_id,
-                db=db,
-            )
-            if ticket is not None:
-                # Invalidate cached stock counters so the next request recomputes accurate stock from SQL.
-                await redis_tool.invalidate_event_snapshot(event_id=ticket.event_id)
-            hyperion_error_logger.critical(
-                "Payment confirmed but Redis hold is missing; checkout marked paid directly in SQL; stock cache invalidated",
-                extra={"checkout_id": str(checkout_id)},
-            )
+        if await cruds_tickets.checkout_is_paid(checkout_id, db):
             return
+        await cruds_tickets.record_payment_anomaly(checkout_id, status, db)
         hyperion_error_logger.critical(
-            "Payment confirmed but both Redis hold and SQL checkout are missing; payment callback will fail for retry/manual reconciliation",
+            "Payment confirmed but Redis hold is missing; manual reconciliation required",
             extra={"checkout_id": str(checkout_id)},
         )
-        raise TicketCheckoutNotFoundError(checkout_id)
+        return
 
     raise UnexpectedRedisConfirmationResultError(checkout_id, status)
 

@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -47,5 +48,8 @@ def client(request) -> Generator[TestClient]:
 
     # The TestClient should be used as a context manager in order for the lifespan to be called
     # See https://www.starlette.io/lifespan/#running-lifespan-in-tests
-    with TestClient(test_app) as client:
+    with (
+        patch("app.utils.initialization.get_number_of_workers", return_value=1),
+        TestClient(test_app) as client,
+    ):
         yield client

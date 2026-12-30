@@ -497,6 +497,28 @@ async def mark_checkout_as_paid(
     return result.scalar_one_or_none() is not None
 
 
+async def checkout_is_paid(checkout_id: UUID, db: AsyncSession) -> bool:
+    result = await db.execute(
+        select(models_tickets.Checkout.paid).where(
+            models_tickets.Checkout.id == checkout_id,
+        ),
+    )
+    return result.scalar_one_or_none() is True
+
+
+async def record_payment_anomaly(
+    checkout_id: UUID,
+    reason: str,
+    db: AsyncSession,
+) -> None:
+    stmt = (
+        pg_insert(models_tickets.PaymentAnomaly)
+        .values(checkout_id=checkout_id, reason=reason, detected_at=datetime.now(UTC))
+        .on_conflict_do_nothing(index_elements=["checkout_id"])
+    )
+    await db.execute(stmt)
+
+
 # ----------------------------------------------------------------------------------------
 # Write-behind bulk operations (called by worker_tickets.py, one transaction per batch)
 #
@@ -546,7 +568,7 @@ async def bulk_insert_answers(
 
     stmt = (
         pg_insert(models_tickets.Answer)
-        .values(list(answers))
+        .values([answer.model_dump() for answer in answers])
         .on_conflict_do_nothing(index_elements=["id"])
     )
     await db.execute(stmt)
