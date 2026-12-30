@@ -1,5 +1,7 @@
+import csv
 import uuid
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from typing import Any
 
 import pytest
@@ -2821,6 +2823,53 @@ def test_get_event_tickets_csv(client: TestClient):
         headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
     )
     assert response.status_code == 200
+
+
+async def test_get_event_tickets_csv_escapes_formulas(client: TestClient):
+    event = await add_event(
+        questions=[
+            (AnswerType.TEXT, None, False, False),
+            (AnswerType.NUMBER, None, False, False),
+        ],
+    )
+    buyer = await create_user_with_groups(groups=[], name="@name", firstname="+name")
+    checkout_id = uuid.uuid4()
+    await add_object_to_db(
+        models_tickets.Checkout(
+            id=checkout_id,
+            category_id=event.categories[0].id,
+            session_id=event.sessions[0].id,
+            event_id=event.id,
+            user_id=buyer.id,
+            price=1000,
+            scanned=False,
+            paid=True,
+            expiration=datetime.now(tz=UTC),
+            answers=[
+                models_tickets.Answer(
+                    id=uuid.uuid4(),
+                    question_id=question.id,
+                    checkout_id=checkout_id,
+                    answer="=1+1" if question.answer_type == AnswerType.TEXT else "-5",
+                )
+                for question in event.questions
+            ],
+        ),
+    )
+
+    response = client.get(
+        f"/tickets/admin/events/{event.id}/tickets/csv",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+    )
+
+    assert response.status_code == 200
+    headers, row = csv.reader(StringIO(response.text), delimiter=";")
+    ticket = dict(zip(headers, row, strict=False))
+    assert ticket["User Name"] == "'@name"
+    assert ticket["User Firstname"] == "'+name"
+    assert ticket["Session Name"] == "Session 0"
+    # The order of the questions is not guaranteed
+    assert sorted(row[-2:]) == ["'=1+1", "-5"]
 
 
 # check_ticket

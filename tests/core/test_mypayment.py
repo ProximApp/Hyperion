@@ -1,5 +1,7 @@
 import base64
+import csv
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from uuid import UUID, uuid4
 
 import pytest_asyncio
@@ -36,6 +38,7 @@ from app.core.mypayment.types_mypayment import (
     WalletDeviceStatus,
     WalletType,
 )
+from app.core.mypayment.utils.data_exporter import generate_store_history_csv
 from app.core.mypayment.utils_mypayment import (
     validate_transfer_callback,
 )
@@ -1164,6 +1167,48 @@ async def test_get_store_history(client: TestClient):
     assert history[str(store_direct_transfer.id)]["type"] == "request_transfer"
     assert history[str(store_direct_transfer.id)]["direction"] == "credited"
     assert history[str(store_direct_transfer.id)]["status"] in ["pending", "canceled"]
+
+
+def test_store_history_csv_escapes_formulas() -> None:
+    wallet_id = uuid4()
+    transaction = models_mypayment.Transaction(
+        id=uuid4(),
+        debited_wallet_id=uuid4(),
+        debited_wallet_device_id=uuid4(),
+        credited_wallet_id=wallet_id,
+        transaction_type=TransactionType.DIRECT,
+        seller_user_id=None,
+        total=500,
+        status=TransactionStatus.CONFIRMED,
+        creation=datetime.now(UTC),
+        store_note="=1+1",
+        qr_code_id=None,
+    )
+    transaction.debited_wallet = models_mypayment.Wallet(
+        id=transaction.debited_wallet_id,
+        type=WalletType.STORE,
+        balance=0,
+    )
+    transaction.debited_wallet.user = None
+    transaction.debited_wallet.store = models_mypayment.Store(
+        id=uuid4(),
+        name="@store",
+        structure_id=uuid4(),
+        wallet_id=transaction.debited_wallet_id,
+        creation=datetime.now(UTC),
+        association_id=None,
+    )
+
+    content = generate_store_history_csv(
+        transactions_with_sellers=[(transaction, "+seller")],
+        refunds_map={},
+        direct_transfers=[],
+        store_wallet_id=wallet_id,
+    )
+
+    _, row = csv.reader(StringIO(content), delimiter=";")
+    assert row[2:6] == ["'@store", "5.0", "confirmed", "'+seller"]
+    assert row[8] == "'=1+1"
 
 
 async def test_get_store_history_with_date(client: TestClient):

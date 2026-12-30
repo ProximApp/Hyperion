@@ -25,6 +25,7 @@ from app.core.notification.schemas_notification import Message
 from app.core.permissions.type_permissions import ModulePermissions
 from app.core.tickets import cruds_tickets, schemas_tickets, utils_tickets
 from app.core.tickets.factory_tickets import TicketsFactory
+from app.core.tickets.types_tickets import AnswerType
 from app.core.users import schemas_users
 from app.core.users.cruds_users import get_user_id_by_email
 from app.core.users.models_users import CoreUser
@@ -43,6 +44,7 @@ from app.types.exceptions import ObjectExpectedInDbNotFoundError
 from app.types.module import CoreModule
 from app.types.upload import FILE_RESPONSE
 from app.utils.communication.notifications import NotificationTool
+from app.utils.exports import escape_csv_formula
 from app.utils.mail.mailworker import send_email
 
 router = APIRouter(tags=["Tickets"])
@@ -1264,14 +1266,14 @@ async def get_event_tickets_csv(
         row = [
             ticket.id,
             ticket.session_id,
-            ticket.session.name,
+            escape_csv_formula(ticket.session.name),
             ticket.category_id,
-            ticket.category.name,
+            escape_csv_formula(ticket.category.name),
             f"{ticket.price / 100:.2f}€",
             ticket.scanned,
             ticket.user_id,
-            ticket.user.name,
-            ticket.user.firstname,
+            escape_csv_formula(ticket.user.name),
+            escape_csv_formula(ticket.user.firstname),
             ticket.user.account_type,
             ticket.user.school_id,
         ]
@@ -1281,7 +1283,13 @@ async def get_event_tickets_csv(
         for question_id in question_ids:
             answer_associated_with_question = answers_by_question_id.get(question_id)
             if answer_associated_with_question is not None:
-                row.append(answer_associated_with_question.answer.answer_value)
+                answer_value = answer_associated_with_question.answer.answer_value
+                if (
+                    answer_associated_with_question.answer.answer_type
+                    == AnswerType.TEXT
+                ):
+                    answer_value = escape_csv_formula(answer_value)
+                row.append(answer_value)
             else:
                 row.append("")
 

@@ -14,6 +14,7 @@ from app.core.core_endpoints import models_core
 from app.types.content_type import ContentType, PillowImageFormat
 from app.types.core_data import BaseCoreData
 from app.types.exceptions import CoreDataNotFoundError, FileNameIsNotAnUUIDError
+from app.utils.exports import escape_csv_formula
 from app.utils.tools import (
     compress_and_save_image_file,
     compress_image,
@@ -351,3 +352,21 @@ async def test_replace_core_data() -> None:
         )
         assert new_core_data.name == "ECLAIR"
         assert new_core_data.age == 42
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_text"),
+    [
+        ("=1+1", "'=1+1"),
+        ("+33", "'+33"),
+        ("-5", "'-5"),
+        ("@SUM(A1)", "'@SUM(A1)"),
+        ("\t=1", "'\t=1"),
+        ("\r=1", "'\r=1"),
+        ("1=1", "1=1"),
+        ("Dupont-Durand", "Dupont-Durand"),
+        ("", ""),
+    ],
+)
+def test_escape_csv_formula(text: str, expected_text: str) -> None:
+    assert escape_csv_formula(text) == expected_text
