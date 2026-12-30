@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 from json import JSONDecodeError
 
 import pytest
@@ -652,6 +653,62 @@ def test_get_access_token_failure(answer, mocker: MockerFixture) -> None:
     assert error.value.__cause__ is not None
     # A partial answer should not be used for the next request
     assert not payment_tool.is_checkout_available()
+
+
+def create_tokens(name: str, expires_in: int) -> dict[str, str | int]:
+    return {
+        "access_token": f"{name}_access_token",
+        "refresh_token": f"{name}_refresh_token",
+        "expires_at": int(datetime.now(UTC).timestamp()) + expires_in,
+    }
+
+
+@pytest.mark.parametrize(
+    ("expires_in", "expected_token"),
+    [
+        (-60, "refreshed_access_token"),
+        (60, "refreshed_access_token"),
+        (600, "first_access_token"),
+    ],
+)
+def test_get_access_token_refresh(
+    expires_in: int,
+    expected_token: str,
+    mocker: MockerFixture,
+) -> None:
+    payment_tool = create_checkout_tool()
+    auth_client = mocker.patch.object(payment_tool, "_auth_client")
+    auth_client.fetch_token.return_value = create_tokens("first", expires_in)
+    auth_client.refresh_token.return_value = create_tokens("refreshed", 1800)
+    payment_tool.get_access_token()
+
+    assert payment_tool.get_access_token() == expected_token
+    auth_client.fetch_token.assert_called_once()
+
+
+def test_get_access_token_refresh_with_expired_tokens(mocker: MockerFixture) -> None:
+    payment_tool = create_checkout_tool()
+    auth_client = mocker.patch.object(payment_tool, "_auth_client")
+    auth_client.fetch_token.return_value = create_tokens("first", -60)
+    auth_client.refresh_token.return_value = create_tokens("refreshed", -60)
+    payment_tool.get_access_token()
+
+    # We should not refresh the token until we get a valid one
+    assert payment_tool.get_access_token() == "refreshed_access_token"
+    auth_client.refresh_token.assert_called_once()
+
+
+def test_get_access_token_with_refresh_failure(mocker: MockerFixture) -> None:
+    payment_tool = create_checkout_tool()
+    auth_client = mocker.patch.object(payment_tool, "_auth_client")
+    auth_client.fetch_token.side_effect = [
+        create_tokens("first", -60),
+        create_tokens("second", 1800),
+    ]
+    auth_client.refresh_token.side_effect = RequestsConnectionError
+    payment_tool.get_access_token()
+
+    assert payment_tool.get_access_token() == "second_access_token"
 
 
 @pytest.mark.parametrize(

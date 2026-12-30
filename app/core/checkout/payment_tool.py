@@ -89,35 +89,16 @@ class CheckoutTool:
     def get_access_token(self) -> str:
         if not self._auth_client:
             raise PaymentToolCredentialsNotSetException
-        # If the access token is not set, we get one
         if self._access_token is None:
-            try:
-                tokens = self._auth_client.fetch_token(grant_type="client_credentials")
-                access_token = str(tokens["access_token"])
-                refresh_token = str(tokens["refresh_token"])
-                access_token_expiry = int(tokens["expires_at"])
-            except Exception as error:
-                hyperion_error_logger.exception(
-                    "Payment: failed to get HelloAsso access token",
-                )
-                raise HelloAssoUnavailableError from error
-            self._access_token = access_token
-            self._refresh_token = refresh_token
-            self._access_token_expiry = access_token_expiry
-        # If we have a token but it's expired, we need to refresh it
+            self._fetch_new_tokens()
         # We refresh the token if it's expired or if it's about to expire in less than 3 minutes
         elif self._access_token_expiry is None or self._access_token_expiry < int(
-            datetime.now(UTC).timestamp() - 3 * 60,
+            datetime.now(UTC).timestamp() + 3 * 60,
         ):
-            # Token is expired, we need to refresh it
             try:
-                tokens = self._auth_client.refresh_token(
-                    refresh_token=self._refresh_token,
+                self._save_tokens(
+                    self._auth_client.refresh_token(refresh_token=self._refresh_token),
                 )
-                self._access_token = str(tokens["access_token"])
-                self._refresh_token = str(tokens["refresh_token"])
-                self._access_token_expiry = int(tokens["expires_at"])
-                return self.get_access_token()
             except Exception:
                 hyperion_error_logger.exception(
                     "Payment: failed to refresh HelloAsso access token, getting a new one",
@@ -125,9 +106,35 @@ class CheckoutTool:
                 self._access_token = None
                 self._refresh_token = None
                 self._access_token_expiry = None
-                return self.get_access_token()
+                self._fetch_new_tokens()
 
+        if self._access_token is None:
+            raise HelloAssoUnavailableError
         return self._access_token
+
+    def _fetch_new_tokens(self) -> None:
+        """
+        Get tokens from our client credentials
+        """
+        try:
+            self._save_tokens(
+                self._auth_client.fetch_token(grant_type="client_credentials"),
+            )
+        except Exception as error:
+            hyperion_error_logger.exception(
+                "Payment: failed to get HelloAsso access token",
+            )
+            raise HelloAssoUnavailableError from error
+
+    def _save_tokens(self, tokens: dict[str, str | int]) -> None:
+        # We read all the values before saving any of them, to never keep a partial answer
+        access_token = str(tokens["access_token"])
+        refresh_token = str(tokens["refresh_token"])
+        access_token_expiry = int(tokens["expires_at"])
+
+        self._access_token = access_token
+        self._refresh_token = refresh_token
+        self._access_token_expiry = access_token_expiry
 
     def get_hello_asso_configuration(self) -> Configuration:
         """
