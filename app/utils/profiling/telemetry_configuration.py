@@ -15,16 +15,21 @@ from app.core.utils.config import ProfilingSettings
 
 
 def configure_telemetry(
-    settings: ProfilingSettings | None,
+    telemetry_settings: ProfilingSettings | None,
 ) -> tuple[TracerProvider | None, MeterProvider | None]:
-    """Build OpenTelemetry providers for FastAPI."""
+    """Build OpenTelemetry providers for FastAPI.
+    Build a TracerProvider and MeterProvider based on the given telemetry settings.
+    Service name: The name of the service to be used in the OpenTelemetry resource.
+    OTLP tracer endpoint: The endpoint for the OTLP tracer exporter.
+    OTLP meter endpoint: The endpoint for the OTLP meter exporter.
+    """
 
-    if settings is None or not settings.profiling_enabled:
+    if telemetry_settings is None or not telemetry_settings.profiling_enabled:
         return None, None
 
     resource = Resource.create(
         {
-            SERVICE_NAME: settings.otel_service_name,
+            SERVICE_NAME: telemetry_settings.otel_service_name,
         },
     )
 
@@ -32,20 +37,20 @@ def configure_telemetry(
     meter_provider = None
 
     # Tracing
-    if not settings.otel_tracer_otlp_endpoint:
+    if not telemetry_settings.otel_tracer_otlp_endpoint:
         tracer_provider = TracerProvider(resource=resource)
 
         span_exporter = OTLPSpanExporter(
-            endpoint=settings.otel_tracer_otlp_endpoint,
+            endpoint=telemetry_settings.otel_tracer_otlp_endpoint,
         )
 
         tracer_provider.add_span_processor(BatchSpanProcessor(span_exporter))
         trace.set_tracer_provider(tracer_provider)
 
     # Metrics
-    if not settings.otel_meter_otlp_endpoint:
+    if not telemetry_settings.otel_meter_otlp_endpoint:
         metric_exporter = OTLPMetricExporter(
-            endpoint=settings.otel_meter_otlp_endpoint,
+            endpoint=telemetry_settings.otel_meter_otlp_endpoint,
         )
 
         metric_reader = PeriodicExportingMetricReader(
