@@ -98,7 +98,10 @@ from app.dependencies import (
     is_user_in,
 )
 from app.types import standard_responses
-from app.types.exceptions import ObjectExpectedInDbNotFoundError
+from app.types.exceptions import (
+    CoreDataNotFoundError,
+    ObjectExpectedInDbNotFoundError,
+)
 from app.types.module import CoreModule
 from app.types.scopes_type import ScopeType
 from app.types.upload import FILE_RESPONSE
@@ -146,10 +149,16 @@ async def get_bank_account_holder(
     """
     Get the current bank account holder information.
     """
-    bank_account_holder = await get_core_data(
-        MyPaymentBankAccountHolder,
-        db=db,
-    )
+    try:
+        bank_account_holder = await get_core_data(
+            MyPaymentBankAccountHolder,
+            db=db,
+        )
+    except CoreDataNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail="No bank account holder is defined",
+        ) from error
     structure = await cruds_mypayment.get_structure_by_id(
         db=db,
         structure_id=bank_account_holder.holder_structure_id,
@@ -3140,18 +3149,17 @@ async def download_invoice(
             status_code=404,
             detail="Structure does not exist",
         )
-    bank_account_info = await get_bank_account_holder(
-        user=user,
-        db=db,
-    )
-    if user.id not in (
-        structure.manager_user_id,
-        bank_account_info.manager_user_id,
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="User is not allowed to access this invoice",
+    if user.id != structure.manager_user_id:
+        # The structure manager can access its invoices even if there is no bank account holder
+        bank_account_info = await get_bank_account_holder(
+            user=user,
+            db=db,
         )
+        if user.id != bank_account_info.manager_user_id:
+            raise HTTPException(
+                status_code=403,
+                detail="User is not allowed to access this invoice",
+            )
     return await get_file_from_data(
         directory="mypayment/invoices",
         filename=invoice_id,

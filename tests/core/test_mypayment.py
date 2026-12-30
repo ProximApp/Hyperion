@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
+from fastapi import Response
 from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,6 +46,7 @@ from app.core.mypayment.utils_mypayment import (
 )
 from app.core.permissions import models_permissions
 from app.core.users import models_users
+from app.types.exceptions import CoreDataNotFoundError
 from app.types.module import Module
 from tests.commons import (
     add_coredata_to_db,
@@ -3394,6 +3396,64 @@ async def test_cancel_transaction(
         )
     assert transaction_after_cancel is not None
     assert transaction_after_cancel.status == TransactionStatus.CANCELED
+
+
+@pytest.fixture
+def without_bank_account_holder(mocker: MockerFixture) -> None:
+    for module in ("dependencies_mypayment", "endpoints_mypayment"):
+        mocker.patch(
+            f"app.core.mypayment.{module}.get_core_data",
+            side_effect=CoreDataNotFoundError,
+        )
+
+
+@pytest.mark.parametrize(
+    ("method", "url"),
+    [
+        ("GET", "/mypayment/bank-account-holder"),
+        ("GET", "/mypayment/invoices"),
+        ("POST", "/mypayment/invoices/structures/{structure_id}"),
+        ("PATCH", "/mypayment/invoices/{invoice_id}/paid?paid=true"),
+        ("DELETE", "/mypayment/invoices/{invoice_id}"),
+    ],
+)
+def test_invoices_without_bank_account_holder(
+    method: str,
+    url: str,
+    without_bank_account_holder: None,
+    client: TestClient,
+):
+    response = client.request(
+        method,
+        url.format(structure_id=structure.id, invoice_id=invoice1.id),
+        headers={"Authorization": f"Bearer {structure_manager_user_token}"},
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "No bank account holder is defined"
+
+
+def test_download_invoice_without_bank_account_holder(
+    without_bank_account_holder: None,
+    mocker: MockerFixture,
+    client: TestClient,
+):
+    mocker.patch(
+        "app.core.mypayment.endpoints_mypayment.get_file_from_data",
+        return_value=Response("invoice"),
+    )
+
+    response = client.get(
+        f"/mypayment/invoices/{invoice1.id}",
+        headers={"Authorization": f"Bearer {structure_manager_user_token}"},
+    )
+    assert response.status_code == 200
+    assert response.text == "invoice"
+
+    response = client.get(
+        f"/mypayment/invoices/{invoice1.id}",
+        headers={"Authorization": f"Bearer {structure2_manager_user_token}"},
+    )
+    assert response.status_code == 404
 
 
 async def test_get_invoices_as_random_user(client: TestClient):
