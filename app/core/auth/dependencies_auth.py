@@ -62,7 +62,7 @@ def get_token_with_scopes(
      * return the token data
 
     This endpoint allows to require scopes other than the API scope. This should only be used by the auth endpoints.
-    To restrict an endpoint from the API, use `is_user_in`.
+    To restrict an endpoint from the API, use `is_user_token`.
     """
 
     def get_current_token_data(
@@ -155,9 +155,8 @@ def is_user_token_admin() -> Callable[
     """
     Generate a dependency which will:
         * check if the request header contains a valid API JWT token (a token that can be used to call endpoints from the API)
-        * make sure the user making the request exists and is a member of the group with the given id
-        * make sure the user is not an external user if `exclude_external` is True
-        * return the corresponding user `models_users.CoreUser` object
+        * make sure the user making the request is a member of the group with the given id
+        * return the corresponding user `schemas_auth.FunctionalTokenData` object
     """
 
     def is_user_token_admin(
@@ -181,8 +180,8 @@ def is_user_token_super_admin() -> Callable[
     """
     Generate a dependency which will:
         * check if the request header contains a valid API JWT token (a token that can be used to call endpoints from the API)
-        * make sure the user making the request exists and is a super admin
-        * return the corresponding user `models_users.CoreUser` object
+        * make sure the user making the request is a super admin
+        * return the corresponding user `schemas_auth.FunctionalTokenData` object
     """
 
     def _is_super_admin_token(

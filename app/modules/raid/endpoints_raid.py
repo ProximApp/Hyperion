@@ -13,7 +13,7 @@ from app.core.checkout.payment_tool import CheckoutTool
 from app.core.checkout.types_checkout import HelloAssoConfigName
 from app.core.groups.groups_type import AccountType
 from app.core.permissions.type_permissions import ModulePermissions
-from app.core.users import models_users, schemas_users
+from app.core.users import schemas_users
 from app.core.users.dependencies_users import get_request_user
 from app.dependencies import (
     get_checkout_tool,
@@ -879,7 +879,7 @@ async def update_raid_information(
 async def update_drive_folders(
     drive_folders: schemas_raid.RaidDriveFoldersCreation,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    user: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
@@ -902,7 +902,7 @@ async def update_drive_folders(
 )
 async def get_drive_folders(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    user: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to([RaidPermissions.manage_raid]),
     ),
 ):
@@ -956,7 +956,7 @@ async def get_payment_url(
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to([RaidPermissions.access_raid]),
     ),
-    user: models_users.CoreUser = Depends(get_request_user()),
+    user: schemas_auth.FunctionalTokenData = Depends(get_request_user()),
     checkout_tool: CheckoutTool = Depends(get_checkout_tool(HelloAssoConfigName.RAID)),
 ):
     """

@@ -19,7 +19,7 @@ from app.core.notification.schemas_notification import Message
 from app.core.notification.utils_notification import get_topic_by_root_and_identifier
 from app.core.permissions.type_permissions import ModulePermissions
 from app.core.tickets import cruds_tickets
-from app.core.users import models_users, schemas_users
+from app.core.users import schemas_users
 from app.core.users.dependencies_users import get_request_user
 from app.core.utils.config import Settings
 from app.core.utils.security import generate_token
@@ -106,7 +106,7 @@ async def get_confirmed_events(
 async def get_association_events(
     association_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    token: models_users.CoreUser = Depends(is_user_in_association),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_in_association),
 ):
     """
     Get the booking of the association
