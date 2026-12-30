@@ -6,7 +6,7 @@ from fastapi import Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_allowed_to
+from app.core.auth.dependencies_auth import is_user_token_allowed_to
 from app.core.groups.groups_type import AccountType
 from app.core.notification.schemas_notification import Message
 from app.core.permissions.type_permissions import ModulePermissions
@@ -52,7 +52,7 @@ module = Module(
 async def read_loaners(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.manage_loaners]),
+        is_user_token_allowed_to([LoanPermissions.manage_loaners]),
     ),
 ):
     """
@@ -73,7 +73,7 @@ async def create_loaner(
     loaner: schemas_loan.LoanerBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.manage_loaners]),
+        is_user_token_allowed_to([LoanPermissions.manage_loaners]),
     ),
 ):
     """
@@ -111,7 +111,7 @@ async def delete_loaner(
     loaner_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.manage_loaners]),
+        is_user_token_allowed_to([LoanPermissions.manage_loaners]),
     ),
 ):
     """
@@ -149,7 +149,7 @@ async def update_loaner(
     loaner_update: schemas_loan.LoanerUpdate,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.manage_loaners]),
+        is_user_token_allowed_to([LoanPermissions.manage_loaners]),
     ),
 ):
     """
@@ -175,7 +175,7 @@ async def get_loans_by_loaner(
     returned: bool | None = None,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
 ):
     """
@@ -268,7 +268,7 @@ async def get_items_by_loaner(
     loaner_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
 ):
     """
@@ -314,7 +314,7 @@ async def create_items_for_loaner(
     item: schemas_loan.ItemBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
 ):
     """
@@ -380,7 +380,7 @@ async def update_items_for_loaner(
     item_update: schemas_loan.ItemUpdate,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
 ):
     """
@@ -432,7 +432,7 @@ async def delete_loaner_item(
     item_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
 ):
     """
@@ -485,7 +485,7 @@ async def get_current_user_loans(
     returned: bool | None = None,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
 ):
     """
@@ -531,7 +531,7 @@ async def get_current_user_loans(
 async def get_current_user_loaners(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
 ):
     """
@@ -560,7 +560,7 @@ async def create_loan(
     loan_creation: schemas_loan.LoanCreation,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
     scheduler: Scheduler = Depends(get_scheduler),
@@ -715,7 +715,7 @@ async def update_loan(
     loan_update: schemas_loan.LoanUpdate,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
 ):
     """
@@ -835,7 +835,7 @@ async def delete_loan(
     loan_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
 ):
     """
@@ -887,7 +887,7 @@ async def return_loan(
     loan_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
     scheduler: Scheduler = Depends(get_scheduler),
     notification_tool: NotificationTool = Depends(get_notification_tool),
@@ -950,7 +950,7 @@ async def extend_loan(
     loan_extend: schemas_loan.LoanExtend,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([LoanPermissions.access_loan]),
+        is_user_token_allowed_to([LoanPermissions.access_loan]),
     ),
     notification_tool: NotificationTool = Depends(get_notification_tool),
     scheduler: Scheduler = Depends(get_scheduler),

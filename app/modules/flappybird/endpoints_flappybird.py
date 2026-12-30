@@ -5,7 +5,7 @@ from fastapi import Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_allowed_to
+from app.core.auth.dependencies_auth import is_user_token_allowed_to
 from app.core.groups.groups_type import AccountType
 from app.core.permissions.type_permissions import ModulePermissions
 from app.core.users import models_users
@@ -42,7 +42,7 @@ module = Module(
 async def get_flappybird_score(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([FlappyBirdPermissions.access_flappybird]),
+        is_user_token_allowed_to([FlappyBirdPermissions.access_flappybird]),
     ),
 ):
     """Return the leaderboard"""
@@ -57,7 +57,7 @@ async def get_flappybird_score(
 async def get_current_user_flappybird_personal_best(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([FlappyBirdPermissions.access_flappybird]),
+        is_user_token_allowed_to([FlappyBirdPermissions.access_flappybird]),
     ),
 ):
     user_personal_best_table = (
@@ -98,7 +98,7 @@ async def get_current_user_flappybird_personal_best(
 async def create_flappybird_score(
     flappybird_score: schemas_flappybird.FlappyBirdScoreBase,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([FlappyBirdPermissions.access_flappybird]),
+        is_user_token_allowed_to([FlappyBirdPermissions.access_flappybird]),
     ),
     user: models_users.CoreUser = Depends(get_request_user()),
     db: AsyncSession = Depends(get_db),
@@ -145,7 +145,7 @@ async def remove_flappybird_score(
     targeted_user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([FlappyBirdPermissions.manage_flappybird]),
+        is_user_token_allowed_to([FlappyBirdPermissions.manage_flappybird]),
     ),
 ):
     await cruds_flappybird.delete_flappybird_best_score(db=db, user_id=targeted_user_id)

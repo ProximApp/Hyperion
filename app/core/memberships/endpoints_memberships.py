@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_admin, is_user_token
+from app.core.auth.dependencies_auth import is_user_admin_token, is_user_token
 from app.core.groups import cruds_groups, models_groups
 from app.core.groups.groups_type import GroupType
 from app.core.memberships import (
@@ -101,7 +101,7 @@ async def read_association_membership(
 async def create_association_membership(
     membership: schemas_memberships.MembershipBase,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Create a new membership.
@@ -201,7 +201,7 @@ async def update_association_membership(
 async def delete_association_membership(
     association_membership_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Delete a membership.
@@ -537,7 +537,7 @@ async def synchronize_membership_with_group(
     membership_id: uuid.UUID,
     group_id: str,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Synchronize a membership with a group.

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
 from app.core.auth.dependencies_auth import (
-    is_user_allowed_to,
+    is_user_token_allowed_to,
 )
 from app.core.checkout.payment_tool import CheckoutTool
 from app.core.checkout.types_checkout import HelloAssoConfigName
@@ -92,7 +92,7 @@ hyperion_error_logger = logging.getLogger("hyperion.error")
 async def get_cdr_users(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -125,7 +125,7 @@ async def get_cdr_users(
 async def get_cdr_users_pending_validation(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -182,7 +182,7 @@ async def get_cdr_user(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -241,7 +241,7 @@ async def update_cdr_user(
     user_update: schemas_cdr.CdrUserUpdate,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
     ws_manager: WebsocketConnectionManager = Depends(get_websocket_connection_manager),
     mail_templates: calypsso.MailTemplates = Depends(get_mail_templates),
@@ -368,7 +368,7 @@ async def update_cdr_user(
 async def get_sellers(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     """
@@ -387,7 +387,7 @@ async def get_sellers(
 async def get_sellers_by_user_id(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -409,7 +409,7 @@ async def get_sellers_by_user_id(
 async def get_online_sellers(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -519,7 +519,7 @@ async def send_seller_results(
     seller_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     # settings: Settings = Depends(get_settings),
 ):
@@ -551,7 +551,7 @@ async def send_seller_results(
 async def get_all_available_online_products(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -574,7 +574,7 @@ async def get_all_available_online_products(
 async def get_all_products(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -604,7 +604,7 @@ async def create_seller(
     seller: schemas_cdr.SellerBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     """
@@ -638,7 +638,7 @@ async def update_seller(
     seller: schemas_cdr.SellerEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     """
@@ -670,7 +670,7 @@ async def delete_seller(
     db: AsyncSession = Depends(get_db),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     """
@@ -703,7 +703,7 @@ async def get_products_by_seller_id(
     seller_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -729,7 +729,7 @@ async def get_available_online_products(
     seller_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -755,7 +755,7 @@ async def create_product(
     product: schemas_cdr.ProductBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -835,7 +835,7 @@ async def update_product(
     product: schemas_cdr.ProductEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -908,7 +908,7 @@ async def delete_product(
     product_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -955,7 +955,7 @@ async def create_product_variant(
     product_variant: schemas_cdr.ProductVariantBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -1045,7 +1045,7 @@ async def update_product_variant(
     product_variant: schemas_cdr.ProductVariantEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -1136,7 +1136,7 @@ async def delete_product_variant(
     variant_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -1181,7 +1181,7 @@ async def get_seller_documents(
     seller_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -1205,7 +1205,7 @@ async def get_seller_documents(
 async def get_all_sellers_documents(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -1233,7 +1233,7 @@ async def create_document(
     document: schemas_cdr.DocumentBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -1269,7 +1269,7 @@ async def delete_document(
     document_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -1303,7 +1303,7 @@ async def get_purchases_by_user_id(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -1387,7 +1387,7 @@ async def get_purchases_by_user_id(
 async def get_my_purchases(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -1402,7 +1402,7 @@ async def get_my_purchases(
 async def get_all_my_purchases(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     purchases = await cruds_cdr.get_all_purchases_by_user_id(
@@ -1473,7 +1473,7 @@ async def get_purchases_by_user_id_by_seller_id(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -1556,7 +1556,7 @@ async def create_purchase(
     purchase: schemas_cdr.PurchaseBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -1677,7 +1677,7 @@ async def create_purchase_batch(
     batch: schemas_cdr.BatchPurchase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -1845,7 +1845,7 @@ async def mark_purchase_as_validated(
     validated: bool,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     """
@@ -1988,7 +1988,7 @@ async def validate_purchase_batch(
     batch: schemas_cdr.BatchValidation,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     for email in batch.user_emails:
@@ -2026,7 +2026,7 @@ async def delete_purchase(
     product_variant_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -2143,7 +2143,7 @@ async def get_signatures_by_user_id(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -2172,7 +2172,7 @@ async def get_signatures_by_user_id_by_seller_id(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -2201,7 +2201,7 @@ async def create_signature(
     signature: schemas_cdr.SignatureBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -2264,7 +2264,7 @@ async def delete_signature(
     document_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     """
@@ -2298,7 +2298,7 @@ async def delete_signature(
 async def get_curriculums(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     """
@@ -2318,7 +2318,7 @@ async def create_curriculum(
     curriculum: schemas_cdr.CurriculumBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     """
@@ -2350,7 +2350,7 @@ async def delete_curriculum(
     curriculum_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     """
@@ -2383,7 +2383,7 @@ async def create_curriculum_membership(
     curriculum_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     ws_manager: WebsocketConnectionManager = Depends(get_websocket_connection_manager),
 ):
@@ -2489,7 +2489,7 @@ async def update_curriculum_membership(
     curriculum_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     ws_manager: WebsocketConnectionManager = Depends(get_websocket_connection_manager),
 ):
@@ -2572,7 +2572,7 @@ async def delete_curriculum_membership(
     curriculum_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     ws_manager: WebsocketConnectionManager = Depends(get_websocket_connection_manager),
 ):
@@ -2652,7 +2652,7 @@ async def get_payments_by_user_id(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
 ):
@@ -2687,7 +2687,7 @@ async def create_payment(
     db: AsyncSession = Depends(get_db),
     cdr_year: coredata_cdr.CdrYear = Depends(get_current_cdr_year),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     """
@@ -2732,7 +2732,7 @@ async def delete_payment(
     payment_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     """
@@ -2778,7 +2778,7 @@ async def delete_payment(
 async def get_payment_url(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     settings: Settings = Depends(get_settings),
@@ -2878,7 +2878,7 @@ async def update_cdr_year(
     cdr_year: coredata_cdr.CdrYear,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     await set_core_data(cdr_year, db)
@@ -2903,7 +2903,7 @@ async def update_status(
     status: coredata_cdr.Status,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.manage_cdr]),
+        is_user_token_allowed_to([CdrPermissions.manage_cdr]),
     ),
 ):
     current_status = await get_core_data(coredata_cdr.Status, db)
@@ -2943,7 +2943,7 @@ async def update_status(
 async def get_my_tickets(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     return await cruds_cdr.get_tickets_of_user(db=db, user_id=token.user_id)
@@ -2958,7 +2958,7 @@ async def get_tickets_of_user(
     user_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     if not (
@@ -2981,7 +2981,7 @@ async def get_ticket_secret(
     ticket_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     ticket = await cruds_cdr.get_ticket(db=db, ticket_id=ticket_id)
@@ -3010,7 +3010,7 @@ async def get_ticket_by_secret(
     secret: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     product = await check_request_consistency(
@@ -3064,7 +3064,7 @@ async def scan_ticket(
     ticket_data: schemas_cdr.TicketScan,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     product = await check_request_consistency(
@@ -3136,7 +3136,7 @@ async def get_users_by_tag(
     tag: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     product = await check_request_consistency(
@@ -3184,7 +3184,7 @@ async def get_tags_of_ticket(
     generator_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     product = await check_request_consistency(
@@ -3232,7 +3232,7 @@ async def generate_ticket_for_product(
     ticket_data: schemas_cdr.GenerateTicketBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     await is_user_in_a_seller_group(seller_id=seller_id, token=token, db=db)
@@ -3289,7 +3289,7 @@ async def delete_ticket_generator_for_product(
     ticket_generator_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     await is_user_in_a_seller_group(seller_id=seller_id, token=token, db=db)
@@ -3332,7 +3332,7 @@ async def get_custom_data_fields(
     product_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     await is_user_in_a_seller_group(
@@ -3355,7 +3355,7 @@ async def create_custom_data_field(
     custom_data_field: schemas_cdr.CustomDataFieldBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     await is_user_in_a_seller_group(
@@ -3387,7 +3387,7 @@ async def update_custom_data_field(
     custom_data_field: schemas_cdr.CustomDataFieldBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     await is_user_in_a_seller_group(
@@ -3430,7 +3430,7 @@ async def delete_customdata_field(
     field_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     await is_user_in_a_seller_group(
@@ -3469,7 +3469,7 @@ async def get_customdata(
     field_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     await is_user_in_a_seller_group(
@@ -3501,7 +3501,7 @@ async def create_custom_data(
     custom_data: schemas_cdr.CustomDataBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     await check_request_consistency(db=db, seller_id=seller_id, product_id=product_id)
@@ -3556,7 +3556,7 @@ async def update_custom_data(
     custom_data: schemas_cdr.CustomDataBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     await check_request_consistency(db=db, seller_id=seller_id, product_id=product_id)
@@ -3606,7 +3606,7 @@ async def delete_customdata(
     field_id: UUID,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CdrPermissions.access_cdr]),
+        is_user_token_allowed_to([CdrPermissions.access_cdr]),
     ),
 ):
     await check_request_consistency(db=db, seller_id=seller_id, product_id=product_id)

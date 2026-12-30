@@ -12,7 +12,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_super_admin, is_user_token
+from app.core.auth.dependencies_auth import is_user_super_admin_token, is_user_token
 from app.core.groups import cruds_groups
 from app.core.permissions import cruds_permissions, schemas_permissions
 from app.core.permissions.cruds_permissions import CACHE_KEY_PREFIX
@@ -77,7 +77,7 @@ async def read_permissions(
 async def read_permission(
     permission_name: str,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_super_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_super_admin_token()),
 ):
     """
     Return permission with name from database
@@ -108,7 +108,7 @@ async def create_permission(
     permission: schemas_permissions.CoreGroupPermission
     | schemas_permissions.CoreAccountTypePermission,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_super_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_super_admin_token()),
     user: models_users.CoreUser = Depends(get_request_user()),
     redis_client: Redis | None = Depends(get_redis_client),
 ):
@@ -158,7 +158,7 @@ async def delete_permission(
     permission: schemas_permissions.CoreGroupPermission
     | schemas_permissions.CoreAccountTypePermission,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_super_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_super_admin_token()),
     user: models_users.CoreUser = Depends(get_request_user()),
     redis_client: Redis | None = Depends(get_redis_client),
 ):

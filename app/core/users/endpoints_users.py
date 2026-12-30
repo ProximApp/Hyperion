@@ -17,8 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import cruds_auth, schemas_auth
 from app.core.auth.dependencies_auth import (
-    is_user_admin,
-    is_user_super_admin,
+    is_user_admin_token,
+    is_user_super_admin_token,
     is_user_token,
 )
 from app.core.core_endpoints import cruds_core
@@ -80,7 +80,7 @@ S3_USER_SUBFOLDER = "users"
 async def read_users(
     accountTypes: list[AccountType] = Query(default=[]),
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Return all users from database as a list of `CoreUserSimple`
@@ -99,7 +99,7 @@ async def read_users(
 )
 async def count_users(
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Return the number of users in the database
@@ -151,7 +151,7 @@ async def search_users(
 )
 async def get_account_types(
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Return all account types hardcoded in the system
@@ -286,7 +286,7 @@ async def batch_create_users(
     settings: Settings = Depends(get_settings),
     request_id: str = Depends(get_request_id),
     mail_templates: calypsso.MailTemplates = Depends(get_mail_templates),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Batch user account creation process. All users will be sent an email with a link to activate their account.
@@ -329,7 +329,7 @@ async def batch_invite_users(
     user_invites: list[schemas_users.CoreBatchUserCreateRequest],
     db: AsyncSession = Depends(get_db),
     mail_templates: calypsso.MailTemplates = Depends(get_mail_templates),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
     settings: Settings = Depends(get_settings),
 ):
     """
@@ -623,7 +623,7 @@ async def activate_user(
 )
 async def init_s3_for_users(
     db: AsyncSession = Depends(get_db),
-    _: schemas_auth.TokenData = Depends(is_user_admin()),
+    _: schemas_auth.TokenData = Depends(is_user_admin_token()),
     settings: Settings = Depends(get_settings),
 ):
     """
@@ -1006,7 +1006,7 @@ async def change_password(
 async def read_user(
     user_id: str,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Return `CoreUser` representation of user with id `user_id`
@@ -1078,7 +1078,7 @@ async def merge_users(
     user_fusion: schemas_users.CoreUserFusionRequest,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
-    _: schemas_auth.TokenData = Depends(is_user_admin()),
+    _: schemas_auth.TokenData = Depends(is_user_admin_token()),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     settings: Settings = Depends(get_settings),
     mail_templates: calypsso.MailTemplates = Depends(get_mail_templates),
@@ -1147,7 +1147,7 @@ async def update_user(
     user_id: str,
     user_update: schemas_users.CoreUserUpdateAdmin,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
 ):
     """
     Update an user, the request should contain a JSON with the fields to change (not necessarily all fields) and their new value
@@ -1168,7 +1168,7 @@ async def update_user(
 async def update_user_as_super_admin(
     user_id: str,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_super_admin()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_super_admin_token()),
 ):
     """
     Update an user, the request should contain a JSON with the fields to change (not necessarily all fields) and their new value

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
 from app.core.auth.dependencies_auth import (
-    is_user_allowed_to,
+    is_user_token_allowed_to,
 )
 from app.core.groups import cruds_groups
 from app.core.groups.groups_type import AccountType
@@ -47,7 +47,7 @@ module = Module(
 async def get_managers(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.manage_managers]),
+        is_user_token_allowed_to([BookingPermissions.manage_managers]),
     ),
 ):
     """
@@ -68,7 +68,7 @@ async def create_manager(
     manager: schemas_booking.ManagerBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.manage_managers]),
+        is_user_token_allowed_to([BookingPermissions.manage_managers]),
     ),
 ):
     """
@@ -102,7 +102,7 @@ async def update_manager(
     manager_update: schemas_booking.ManagerUpdate,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.manage_managers]),
+        is_user_token_allowed_to([BookingPermissions.manage_managers]),
     ),
 ):
     """
@@ -136,7 +136,7 @@ async def delete_manager(
     manager_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.manage_managers]),
+        is_user_token_allowed_to([BookingPermissions.manage_managers]),
     ),
 ):
     """
@@ -162,7 +162,7 @@ async def delete_manager(
 async def get_current_user_managers(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.access_booking]),
+        is_user_token_allowed_to([BookingPermissions.access_booking]),
     ),
 ):
     """
@@ -182,7 +182,7 @@ async def get_current_user_managers(
 async def get_bookings_for_manager(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.access_booking]),
+        is_user_token_allowed_to([BookingPermissions.access_booking]),
     ),
 ):
     """
@@ -207,7 +207,7 @@ async def get_bookings_for_manager(
 async def get_confirmed_bookings_for_manager(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.access_booking]),
+        is_user_token_allowed_to([BookingPermissions.access_booking]),
     ),
 ):
     """
@@ -231,7 +231,7 @@ async def get_confirmed_bookings_for_manager(
 async def get_confirmed_bookings(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.access_booking]),
+        is_user_token_allowed_to([BookingPermissions.access_booking]),
     ),
 ):
     """
@@ -251,7 +251,7 @@ async def get_confirmed_bookings(
 async def get_applicant_bookings(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.access_booking]),
+        is_user_token_allowed_to([BookingPermissions.access_booking]),
     ),
 ):
     """
@@ -271,7 +271,7 @@ async def create_booking(
     booking: schemas_booking.BookingBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.access_booking]),
+        is_user_token_allowed_to([BookingPermissions.access_booking]),
     ),
     user: schemas_users.CoreUser = Depends(get_request_user()),
     notification_tool: NotificationTool = Depends(get_notification_tool),
@@ -325,7 +325,7 @@ async def edit_booking(
     booking_edit: schemas_booking.BookingEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.access_booking]),
+        is_user_token_allowed_to([BookingPermissions.access_booking]),
     ),
 ):
     """
@@ -365,7 +365,7 @@ async def confirm_booking(
     decision: Decision,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.access_booking]),
+        is_user_token_allowed_to([BookingPermissions.access_booking]),
     ),
 ):
     """
@@ -400,7 +400,7 @@ async def delete_booking(
     booking_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.access_booking]),
+        is_user_token_allowed_to([BookingPermissions.access_booking]),
     ),
 ):
     """
@@ -432,7 +432,7 @@ async def delete_booking(
 async def get_rooms(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.access_booking]),
+        is_user_token_allowed_to([BookingPermissions.access_booking]),
     ),
 ):
     """
@@ -453,7 +453,7 @@ async def create_room(
     room: schemas_booking.RoomBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.manage_rooms]),
+        is_user_token_allowed_to([BookingPermissions.manage_rooms]),
     ),
 ):
     """
@@ -478,7 +478,7 @@ async def edit_room(
     room: schemas_booking.RoomBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.manage_rooms]),
+        is_user_token_allowed_to([BookingPermissions.manage_rooms]),
     ),
 ):
     """
@@ -498,7 +498,7 @@ async def delete_room(
     room_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([BookingPermissions.manage_rooms]),
+        is_user_token_allowed_to([BookingPermissions.manage_rooms]),
     ),
 ):
     """

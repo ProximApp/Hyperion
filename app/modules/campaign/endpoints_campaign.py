@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_allowed_to
+from app.core.auth.dependencies_auth import is_user_token_allowed_to
 from app.core.groups.groups_type import AccountType
 from app.core.permissions import cruds_permissions, schemas_permissions
 from app.core.permissions.type_permissions import ModulePermissions
@@ -47,7 +47,7 @@ module = Module(
 async def get_sections(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to(
+        is_user_token_allowed_to(
             [CampaignPermissions.vote, CampaignPermissions.manage_campaign],
         ),
     ),
@@ -69,7 +69,7 @@ async def add_section(
     section: schemas_campaign.SectionBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -104,7 +104,7 @@ async def delete_section(
     section_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -133,7 +133,7 @@ async def delete_section(
 async def get_lists(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to(
+        is_user_token_allowed_to(
             [CampaignPermissions.vote, CampaignPermissions.manage_campaign],
         ),
     ),
@@ -156,7 +156,7 @@ async def add_list(
     campaign_list: schemas_campaign.ListBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -229,7 +229,7 @@ async def delete_list(
     list_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -258,7 +258,7 @@ async def delete_lists_by_type(
     list_type: ListType | None = None,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -292,7 +292,7 @@ async def update_list(
     campaign_list: schemas_campaign.ListEdit,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -337,7 +337,7 @@ async def update_list(
 async def get_voters(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.access_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.access_campaign]),
     ),
 ):
     """
@@ -359,7 +359,7 @@ async def add_voter(
     group_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -396,7 +396,7 @@ async def add_voter(
 async def delete_voters(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -418,7 +418,7 @@ async def delete_voter(
     group_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -456,7 +456,7 @@ async def delete_voter(
 async def open_vote(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -495,7 +495,7 @@ async def open_vote(
 async def close_vote(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -523,7 +523,7 @@ async def close_vote(
 async def count_voting(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -551,7 +551,7 @@ async def count_voting(
 async def publish_vote(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -579,7 +579,7 @@ async def publish_vote(
 async def reset_vote(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
 ):
     """
@@ -623,7 +623,7 @@ async def vote(
     vote: schemas_campaign.VoteBase,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.vote]),
+        is_user_token_allowed_to([CampaignPermissions.vote]),
     ),
 ):
     """
@@ -685,7 +685,7 @@ async def vote(
 async def get_sections_already_voted(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.vote]),
+        is_user_token_allowed_to([CampaignPermissions.vote]),
     ),
 ):
     """
@@ -713,7 +713,7 @@ async def get_sections_already_voted(
 async def get_results(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to(
+        is_user_token_allowed_to(
             [CampaignPermissions.vote, CampaignPermissions.manage_campaign],
         ),
     ),
@@ -766,7 +766,7 @@ async def get_results(
 async def get_status_vote(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to(
+        is_user_token_allowed_to(
             [CampaignPermissions.vote, CampaignPermissions.manage_campaign],
         ),
     ),
@@ -790,7 +790,7 @@ async def get_stats_for_section(
     section_id: str,
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.vote]),
+        is_user_token_allowed_to([CampaignPermissions.vote]),
     ),
 ):
     """
@@ -817,7 +817,7 @@ async def create_campaigns_logo(
     list_id: str,
     image: UploadFile,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to([CampaignPermissions.manage_campaign]),
+        is_user_token_allowed_to([CampaignPermissions.manage_campaign]),
     ),
     request_id: str = Depends(get_request_id),
     db: AsyncSession = Depends(get_db),
@@ -869,7 +869,7 @@ async def create_campaigns_logo(
 async def read_campaigns_logo(
     list_id: str,
     token: schemas_auth.FunctionalTokenData = Depends(
-        is_user_allowed_to(
+        is_user_token_allowed_to(
             [CampaignPermissions.vote, CampaignPermissions.manage_campaign],
         ),
     ),
