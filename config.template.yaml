@@ -104,7 +104,8 @@ LOG_DEBUG_MESSAGES: False
 PROFILING_SETTINGS:
   profiling_enabled: true
   otel_service_name: "hyperion-api"
-  otel_exporter_otlp_endpoint: "http://localhost:4318"
+  otel_tracer_otlp_endpoint: "http://localhost:4318/v1/traces"
+  otel_meter_otlp_endpoint: "http://localhost:4318/v1/metrics"
 
 #############
 # Factories #
