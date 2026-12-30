@@ -487,6 +487,25 @@ async def edit_event(
             detail="You are not allowed to edit this event",
         )
 
+    start = event_edit.start or old_event.start
+    end = event_edit.end or old_event.end
+    # Clients send the dates even if they did not change. An event which already has
+    # invalid dates should still be editable.
+    if end < start and (start, end) != (old_event.start, old_event.end):
+        raise HTTPException(
+            status_code=400,
+            detail="The end date must not be before the start date",
+        )
+
+    if (
+        "ticket_url" in event_edit.model_fields_set
+        and event_edit.ticket_url is None
+        and event_edit.ticket_event_id is None
+        and old_event.ticket_event_id is None
+    ):
+        # The opening date is meaningless without the link
+        event_edit.ticket_url_opening = None
+
     new_decision = old_event.decision
     if old_event.decision != Decision.pending and not has_user_calendar_admin_access:
         # If the event is not pending and the user is not a member of the group BDE, we will change the decision back to pending

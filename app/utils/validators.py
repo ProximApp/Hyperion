@@ -6,7 +6,7 @@ See https://pydantic-docs.helpmanual.io/usage/validators/#reuse-validators
 from typing import Annotated
 
 import phonenumbers
-from pydantic import StringConstraints
+from pydantic import HttpUrl, StringConstraints, TypeAdapter, ValidationError
 
 
 def password_validator(password: str) -> str:
@@ -77,4 +77,22 @@ def not_null[T](value: T | None) -> T:
     """
     if value is None:
         raise ValueError("This field can not be null")  # noqa: TRY003
+    return value
+
+
+def optional_http_url(value: str | None) -> str | None:
+    """
+    Verify that a text is an http or https url, and return it unchanged.
+    An empty text is converted to None, as clients may send the content of an empty field.
+
+    This function is intended to be used as a Pydantic validator:
+    https://pydantic-docs.helpmanual.io/usage/validators/#reuse-validators
+    """
+    value = trailing_spaces_remover(value)
+    if not value:
+        return None
+    try:
+        TypeAdapter(HttpUrl).validate_python(value)
+    except ValidationError as error:
+        raise ValueError("Invalid url, it must start with http or https") from error  # noqa: TRY003
     return value

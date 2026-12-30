@@ -25,6 +25,7 @@ from tests.commons import (
     create_api_access_token,
     create_groups_with_permissions,
     create_user_with_groups,
+    get_TestingSessionLocal,
 )
 
 admin_group: models_groups.CoreGroup
@@ -77,6 +78,7 @@ async def init_objects() -> None:
     global token_admin
     token_admin = create_api_access_token(calendar_user_admin)
 
+    global calendar_user_simple
     calendar_user_simple = await create_user_with_groups([])
     global token_simple
     token_simple = create_api_access_token(calendar_user_simple)
@@ -364,6 +366,156 @@ def test_add_event_with_missing_ticket_field(client: TestClient) -> None:
         headers={"Authorization": f"Bearer {token_amap}"},
     )
     assert response.status_code == 422
+
+
+def event_payload(**fields: Any) -> dict[str, Any]:
+    return {
+        "name": "Dojo",
+        "association_id": str(association.id),
+        "start": "2030-08-24T14:00:00Z",
+        "end": "2030-08-24T16:00:00Z",
+        "all_day": False,
+        "location": "Skylab",
+        "description": "Apprendre à coder !",
+        "notification": False,
+        **fields,
+    }
+
+
+async def add_calendar_event(
+    start: str = "2030-08-24T14:00:00+00:00",
+    end: str = "2030-08-24T16:00:00+00:00",
+) -> models_calendar.Event:
+    event = models_calendar.Event(
+        id=uuid.uuid4(),
+        name="Dojo",
+        association_id=association.id,
+        applicant_id=calendar_user_simple.id,
+        start=dt.datetime.fromisoformat(start),
+        end=dt.datetime.fromisoformat(end),
+        all_day=False,
+        location="Skylab",
+        description="Apprendre à coder !",
+        decision=Decision.pending,
+        recurrence_rule=None,
+        ticket_url="https://example.com/ticket",
+        ticket_url_opening=dt.datetime(2030, 8, 1, tzinfo=dt.UTC),
+        notification=False,
+        ticket_event_id=None,
+    )
+    await add_object_to_db(event)
+    return event
+
+
+async def get_calendar_event(event_id: uuid.UUID) -> models_calendar.Event:
+    async with get_TestingSessionLocal()() as db:
+        event = await db.get(models_calendar.Event, event_id)
+        assert event is not None
+        return event
+
+
+INVALID_FIELDS: list[dict[str, Any]] = [
+    {"name": ""},
+    {"name": "  "},
+    {"start": "2030-08-24T14:00:00"},
+    {"end": "2030-08-24T16:00:00"},
+    *[
+        {"ticket_url": url, "ticket_url_opening": "2030-08-01T00:00:00Z"}
+        for url in ("example.com/ticket", "javascript:alert(1)", "https://", "ticket")
+    ],
+]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [*INVALID_FIELDS, {"end": "2030-08-24T13:00:00Z"}],
+)
+def test_add_event_with_invalid_fields(
+    fields: dict[str, Any],
+    client: TestClient,
+) -> None:
+    response = client.post(
+        "/calendar/events/",
+        json=event_payload(**fields),
+        headers={"Authorization": f"Bearer {token_amap}"},
+    )
+    assert response.status_code == 422
+
+
+def test_add_event_with_empty_ticket_url(client: TestClient) -> None:
+    """The application sends an empty text when there is no link"""
+    response = client.post(
+        "/calendar/events/",
+        json=event_payload(ticket_url=""),
+        headers={"Authorization": f"Bearer {token_amap}"},
+    )
+    assert response.status_code == 201
+    assert response.json()["ticket_url"] is None
+
+
+@pytest.mark.parametrize("fields", [*INVALID_FIELDS, {"name": None}, {"end": None}])
+def test_edit_event_with_invalid_fields(
+    fields: dict[str, Any],
+    client: TestClient,
+) -> None:
+    response = client.patch(
+        f"/calendar/events/{calendar_event.id}",
+        json=fields,
+        headers={"Authorization": f"Bearer {token_amap}"},
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"start": "2030-08-24T17:00:00Z"}, {"end": "2030-08-24T13:00:00Z"}],
+)
+async def test_edit_event_with_reversed_dates(
+    fields: dict[str, Any],
+    client: TestClient,
+) -> None:
+    event = await add_calendar_event()
+
+    response = client.patch(
+        f"/calendar/events/{event.id}",
+        json=fields,
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "The end date must not be before the start date"
+
+
+async def test_edit_event_which_already_has_reversed_dates(client: TestClient) -> None:
+    event = await add_calendar_event(end="2030-08-24T13:00:00+00:00")
+
+    response = client.patch(
+        f"/calendar/events/{event.id}",
+        json={
+            "name": "Coding night",
+            "start": "2030-08-24T14:00:00Z",
+            "end": "2030-08-24T13:00:00Z",
+        },
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+
+    assert response.status_code == 204
+    assert (await get_calendar_event(event.id)).name == "Coding night"
+
+
+async def test_edit_event_removes_the_ticket_url(client: TestClient) -> None:
+    event = await add_calendar_event()
+
+    response = client.patch(
+        f"/calendar/events/{event.id}",
+        json={"ticket_url": ""},
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+
+    assert response.status_code == 204
+    edited_event = await get_calendar_event(event.id)
+    assert edited_event.ticket_url is None
+    assert edited_event.ticket_url_opening is None
 
 
 def test_add_event_non_member_of_association(client: TestClient) -> None:
