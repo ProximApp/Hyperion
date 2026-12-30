@@ -143,6 +143,15 @@ class Checkout(Base):
     event: Mapped["TicketEvent"] = relationship(init=False)
 
 
+class PaymentAnomaly(Base):
+    __tablename__ = "tickets_payment_anomaly"
+
+    checkout_id: Mapped[UUID] = mapped_column(primary_key=True)
+    reason: Mapped[str]
+    detected_at: Mapped[datetime]
+    resolved_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
 class TicketChangeOverInvitation(Base):
     __tablename__ = "tickets_change_over_invitation"
 

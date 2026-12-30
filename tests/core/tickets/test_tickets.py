@@ -1,9 +1,11 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
+from redis.asyncio import Redis
 
 from app.core.associations.models_associations import CoreAssociation
 from app.core.feed import models_feed, types_feed
@@ -13,9 +15,11 @@ from app.core.mypayment import models_mypayment
 from app.core.mypayment.types_mypayment import WalletType
 from app.core.tickets import models_tickets, utils_tickets
 from app.core.tickets.endpoints_tickets import TicketsPermissions
+from app.core.tickets.redis_event_tool import RedisEventTool
 from app.core.tickets.types_tickets import AnswerType
 from app.core.users import models_users
 from tests.commons import (
+    SETTINGS,
     add_object_to_db,
     create_api_access_token,
     create_groups_with_permissions,
@@ -25,6 +29,7 @@ from tests.commons import (
 
 user: models_users.CoreUser
 user_token: str
+free_checkout_user_token: str
 
 membership: models_memberships.CoreAssociationMembership
 structure_manager_user: models_users.CoreUser
@@ -60,15 +65,29 @@ ticket_for_user_with_answer: models_tickets.Checkout
 event_linked_to_feed: models_tickets.TicketEvent
 
 
+def tickets_test_redis_client() -> Redis:
+    if SETTINGS.REDIS_HOST is None:
+        raise pytest.skip("REDIS_HOST is not set")  # noqa: TRY003
+    return Redis(
+        host=SETTINGS.REDIS_HOST,
+        port=SETTINGS.REDIS_PORT,
+        password=SETTINGS.REDIS_PASSWORD,
+    )
+
+
 @pytest_asyncio.fixture(scope="module", autouse=True)
 async def init_objects() -> None:
-    global user, user_token
+    global user, user_token, free_checkout_user_token
     ticket_permission_group = await create_groups_with_permissions(
         [TicketsPermissions.access_tickets],
         "ticket_permission_group",
     )
     user = await create_user_with_groups(groups=[ticket_permission_group.id])
     user_token = create_api_access_token(user)
+    free_checkout_user = await create_user_with_groups(
+        groups=[ticket_permission_group.id],
+    )
+    free_checkout_user_token = create_api_access_token(free_checkout_user)
 
     global \
         membership, \
@@ -375,14 +394,146 @@ async def init_objects() -> None:
         status=types_feed.NewsStatus.PUBLISHED,
     )
     await add_object_to_db(feed)
+    async with (
+        tickets_test_redis_client() as redis_client,
+        get_TestingSessionLocal()() as db,
+    ):
+        await RedisEventTool(redis_client).warm_up_active_events(db)
 
 
 async def test_payment_callback(client: TestClient):
-    async with get_TestingSessionLocal()() as db:
-        await utils_tickets.mypayment_callback_callback(
+    async with (
+        tickets_test_redis_client() as redis_client,
+        get_TestingSessionLocal()() as db,
+    ):
+        await utils_tickets.ticket_mypayment_callback(
             checkout_id=ticket_for_user_with_answer.id,
             db=db,
+            redis_client=redis_client,
         )
+
+
+@pytest.mark.parametrize("invalid_stock", ["1.5", "01", "9223372036854775808"])
+async def test_reservation_rejects_invalid_stock_in_redis(invalid_stock):
+    checkout_id = uuid.uuid4()
+    prefix = f"tickets:test:{checkout_id}"
+    event_stock = f"{prefix}:event"
+    category_stock = f"{prefix}:category"
+    session_stock = f"{prefix}:session"
+    async with tickets_test_redis_client() as redis_client:
+        await redis_client.set(event_stock, "2", ex=60)
+        await redis_client.set(category_stock, invalid_stock, ex=60)
+        await redis_client.set(session_stock, "2", ex=60)
+        tool = RedisEventTool(redis_client)
+
+        result = await tool.run_script(
+            tool.RESERVE_SCRIPT,
+            keys=[
+                event_stock,
+                category_stock,
+                session_stock,
+                f"{prefix}:guard",
+                f"{prefix}:hold",
+                f"{prefix}:expirations",
+                f"{prefix}:stream",
+            ],
+            args=[1, "user", 100, 600, str(checkout_id), 3600, "{}", "1", "1", "1"],
+        )
+
+        assert result == "REDIS_STATE_ERROR:stock_value_CATEGORY"
+        assert await redis_client.get(event_stock) == b"2"
+        assert await redis_client.get(category_stock) == invalid_stock.encode()
+        assert await redis_client.get(session_stock) == b"2"
+
+
+@pytest.mark.parametrize("invalid_stock", ["1.5", "01", "9223372036854775807"])
+async def test_release_rejects_invalid_stock_in_redis(invalid_stock):
+    checkout_id = uuid.uuid4()
+    prefix = f"tickets:test:{checkout_id}"
+    event_stock = f"{prefix}:event"
+    category_stock = f"{prefix}:category"
+    held_key = f"{prefix}:hold"
+    stream_key = f"{prefix}:stream"
+    async with tickets_test_redis_client() as redis_client:
+        await redis_client.set(event_stock, "2", ex=60)
+        await redis_client.set(category_stock, invalid_stock, ex=60)
+        await redis_client.hset(
+            held_key,
+            mapping={
+                "status": "pending",
+                "user_id": "user",
+                "qty": "1",
+                "expires_at": "100",
+                "payload": "{}",
+                "stock_event": event_stock,
+                "stock_category": category_stock,
+            },
+        )  # ty: ignore[invalid-await]
+        await redis_client.expire(held_key, 60)
+        tool = RedisEventTool(redis_client)
+
+        result = await tool.run_script(
+            tool.RELEASE_SCRIPT,
+            keys=[held_key, f"{prefix}:expirations", stream_key],
+            args=[str(checkout_id), 100, -1, 60],
+        )
+
+        assert result == "RELEASE_PUBLISH_FAILED"
+        assert await redis_client.get(event_stock) == b"2"
+        assert await redis_client.get(category_stock) == invalid_stock.encode()
+        assert await redis_client.hget(held_key, "status") == b"pending"  # ty: ignore[invalid-await]
+        assert await redis_client.xlen(stream_key) == 0
+
+
+@pytest.mark.parametrize("invalid_key", ["expirations", "stream", "guard"])
+@pytest.mark.parametrize("expired", [False, True])
+async def test_confirmation_rejects_invalid_key_in_redis(invalid_key, expired):
+    checkout_id = uuid.uuid4()
+    prefix = f"tickets:test:{checkout_id}"
+    held_key = f"{prefix}:hold"
+    guard_key = f"{prefix}:guard"
+    expirations_key = f"{prefix}:expirations"
+    stream_key = f"{prefix}:stream"
+    now = int(datetime.now(UTC).timestamp())
+    expiration = now - 1 if expired else now + 600
+    async with tickets_test_redis_client() as redis_client:
+        await redis_client.hset(
+            held_key,
+            mapping={
+                "status": "pending",
+                "expires_at": str(expiration),
+                "user_hold_key": guard_key,
+                "user_id": "user",
+                "qty": "1",
+                "payload": "{}",
+            },
+        )  # ty: ignore[invalid-await]
+        await redis_client.expire(held_key, 60)
+        if invalid_key == "expirations":
+            await redis_client.set(expirations_key, "wrong type", ex=60)
+        else:
+            await redis_client.zadd(expirations_key, {str(checkout_id): expiration})
+            await redis_client.expire(expirations_key, 60)
+        if invalid_key == "stream":
+            await redis_client.set(stream_key, "wrong type", ex=60)
+        if invalid_key == "guard":
+            await redis_client.hset(guard_key, mapping={"wrong": "type"})  # ty: ignore[invalid-await]
+            await redis_client.expire(guard_key, 60)
+        else:
+            await redis_client.set(guard_key, str(checkout_id), ex=60)
+        tool = RedisEventTool(redis_client)
+
+        result = await tool.run_script(
+            tool.CONFIRM_SCRIPT,
+            keys=[held_key, expirations_key, stream_key],
+            args=[str(checkout_id), now, 60, "0"],
+        )
+
+        assert result == "CONFIRM_PUBLISH_FAILED"
+        assert await redis_client.hget(held_key, "status") == b"pending"  # ty: ignore[invalid-await]
+        assert await redis_client.ttl(held_key) > 0
+        if invalid_key != "stream":
+            assert await redis_client.xlen(stream_key) == 0
 
 
 def test_get_open_events(client: TestClient):
@@ -680,8 +831,8 @@ def test_create_checkout_with_category_from_another_event(client: TestClient):
             "mypayment_transfer_redirect_url": "http://localhost:3000/payment_callback",
         },
     )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Category does not belong to the event"
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Category not found"
 
 
 def test_create_checkout_with_session_from_another_event(client: TestClient):
@@ -696,8 +847,8 @@ def test_create_checkout_with_session_from_another_event(client: TestClient):
             "mypayment_transfer_redirect_url": "http://localhost:3000/payment_callback",
         },
     )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Session does not belong to the event"
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Session not found"
 
 
 def test_create_checkout_with_sold_out_event(client: TestClient):
@@ -1015,7 +1166,7 @@ def test_create_checkout(client: TestClient):
 def test_create_checkout_for_free_event(client: TestClient):
     response = client.post(
         f"/tickets/events/{global_event.id}/checkout",
-        headers={"Authorization": f"Bearer {user_token}"},
+        headers={"Authorization": f"Bearer {free_checkout_user_token}"},
         json={
             "category_id": str(free_event_category.id),
             "session_id": str(event_session.id),
@@ -1038,7 +1189,6 @@ def test_get_user_tickets(client: TestClient):
     )
     assert response.status_code == 200
     tickets = response.json()
-    assert len(tickets) > 1
     ticket = next(
         (t for t in tickets if t["id"] == str(ticket_for_user_with_answer.id)),
         None,
