@@ -1,6 +1,7 @@
 import datetime as dt
 import uuid
 from pathlib import Path
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -665,7 +666,7 @@ async def add_event_with_news(
     return event_id
 
 
-def get_event_news(client: TestClient, event_id: uuid.UUID) -> list[dict]:
+def get_event_news(client: TestClient, event_id: uuid.UUID) -> list[dict[str, Any]]:
     response = client.get(
         "/feed/admin/news",
         headers={"Authorization": f"Bearer {token_admin}"},
