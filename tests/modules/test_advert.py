@@ -9,6 +9,7 @@ from app.core.associations import models_associations
 from app.core.feed import cruds_feed
 from app.core.feed.types_feed import NewsStatus
 from app.core.groups import models_groups
+from app.core.groups.groups_type import GroupType
 from app.core.users import models_users
 from app.modules.advert import models_advert
 from app.modules.advert.endpoints_advert import AdvertPermissions
@@ -159,6 +160,44 @@ async def test_delete_advert(client: TestClient) -> None:
         headers={"Authorization": f"Bearer {token_advertiser}"},
     )
     assert response.status_code == 204
+
+
+async def test_admin_can_only_delete_the_adverts_of_other_associations(
+    client: TestClient,
+) -> None:
+    token = create_api_access_token(await create_user_with_groups([GroupType.admin]))
+    advert_id = create_advert_with_news(client)
+
+    response = client.patch(
+        f"/advert/adverts/{advert_id}",
+        json={"content": "Edited by an admin"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 403
+
+    with Path("assets/images/default_advert.png").open("rb") as image:
+        response = client.post(
+            f"/advert/adverts/{advert_id}/picture",
+            files={"image": ("advert.png", image, "image/png")},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert response.status_code == 403
+
+    response = client.delete(
+        f"/advert/adverts/{advert_id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 204
+
+
+def test_delete_advert_as_non_member(client: TestClient) -> None:
+    # Managing the advertisers does not give the right to delete their adverts
+    for token in (token_simple, token_admin):
+        response = client.delete(
+            f"/advert/adverts/{advert.id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 403
 
 
 def create_advert_with_news(client: TestClient) -> str:
