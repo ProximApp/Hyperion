@@ -80,16 +80,26 @@ def not_null[T](value: T | None) -> T:
     return value
 
 
-def optional_http_url(value: str | None) -> str | None:
+def empty_text_to_none(value: str | None) -> str | None:
     """
-    Verify that a text is an http or https url, and return it unchanged.
-    An empty text is converted to None, as clients may send the content of an empty field.
+    Remove trailing spaces, and convert an empty text to None, as clients may send the content of an empty field.
 
     This function is intended to be used as a Pydantic validator:
     https://pydantic-docs.helpmanual.io/usage/validators/#reuse-validators
     """
-    value = trailing_spaces_remover(value)
-    if not value:
+    return trailing_spaces_remover(value) or None
+
+
+def optional_http_url(value: str | None) -> str | None:
+    """
+    Verify that a text is an http or https url, and return it unchanged.
+    An empty text is converted to None.
+
+    This function is intended to be used as a Pydantic validator:
+    https://pydantic-docs.helpmanual.io/usage/validators/#reuse-validators
+    """
+    value = empty_text_to_none(value)
+    if value is None:
         return None
     try:
         TypeAdapter(HttpUrl).validate_python(value)

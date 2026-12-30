@@ -46,6 +46,7 @@ from app.utils.tools import (
     has_user_permission,
     is_user_member_of_an_association,
 )
+from app.utils.validators import optional_http_url
 
 
 class CalendarPermissions(ModulePermissions):
@@ -496,6 +497,13 @@ async def edit_event(
             status_code=400,
             detail="The end date must not be before the start date",
         )
+
+    if event_edit.ticket_url and event_edit.ticket_url != old_event.ticket_url:
+        # As for the dates, an event which already has an invalid link should still be editable
+        try:
+            optional_http_url(event_edit.ticket_url)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
 
     if (
         "ticket_url" in event_edit.model_fields_set

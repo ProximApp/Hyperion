@@ -385,6 +385,8 @@ def event_payload(**fields: Any) -> dict[str, Any]:
 async def add_calendar_event(
     start: str = "2030-08-24T14:00:00+00:00",
     end: str = "2030-08-24T16:00:00+00:00",
+    ticket_url: str | None = "https://example.com/ticket",
+    ticket_event_id: uuid.UUID | None = None,
 ) -> models_calendar.Event:
     event = models_calendar.Event(
         id=uuid.uuid4(),
@@ -398,10 +400,10 @@ async def add_calendar_event(
         description="Apprendre à coder !",
         decision=Decision.pending,
         recurrence_rule=None,
-        ticket_url="https://example.com/ticket",
+        ticket_url=ticket_url,
         ticket_url_opening=dt.datetime(2030, 8, 1, tzinfo=dt.UTC),
         notification=False,
-        ticket_event_id=None,
+        ticket_event_id=ticket_event_id,
     )
     await add_object_to_db(event)
     return event
@@ -419,16 +421,17 @@ INVALID_FIELDS: list[dict[str, Any]] = [
     {"name": "  "},
     {"start": "2030-08-24T14:00:00"},
     {"end": "2030-08-24T16:00:00"},
-    *[
-        {"ticket_url": url, "ticket_url_opening": "2030-08-01T00:00:00Z"}
-        for url in ("example.com/ticket", "javascript:alert(1)", "https://", "ticket")
-    ],
+]
+
+INVALID_LINKS: list[dict[str, Any]] = [
+    {"ticket_url": url, "ticket_url_opening": "2030-08-01T00:00:00Z"}
+    for url in ("example.com/ticket", "javascript:alert(1)", "https://", "ticket")
 ]
 
 
 @pytest.mark.parametrize(
     "fields",
-    [*INVALID_FIELDS, {"end": "2030-08-24T13:00:00Z"}],
+    [*INVALID_FIELDS, *INVALID_LINKS, {"end": "2030-08-24T13:00:00Z"}],
 )
 def test_add_event_with_invalid_fields(
     fields: dict[str, Any],
@@ -495,6 +498,40 @@ async def test_edit_event_which_already_has_reversed_dates(client: TestClient) -
             "name": "Coding night",
             "start": "2030-08-24T14:00:00Z",
             "end": "2030-08-24T13:00:00Z",
+        },
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+
+    assert response.status_code == 204
+    assert (await get_calendar_event(event.id)).name == "Coding night"
+
+
+@pytest.mark.parametrize("fields", INVALID_LINKS)
+async def test_edit_event_with_invalid_link(
+    fields: dict[str, Any],
+    client: TestClient,
+) -> None:
+    event = await add_calendar_event()
+
+    response = client.patch(
+        f"/calendar/events/{event.id}",
+        json=fields,
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+
+    assert response.status_code == 400
+    assert "it must start with http or https" in response.json()["detail"]
+
+
+async def test_edit_event_which_already_has_an_invalid_link(client: TestClient) -> None:
+    event = await add_calendar_event(ticket_url="example.com/ticket")
+
+    response = client.patch(
+        f"/calendar/events/{event.id}",
+        json={
+            "name": "Coding night",
+            "ticket_url": "example.com/ticket",
+            "ticket_url_opening": "2030-08-01T00:00:00Z",
         },
         headers={"Authorization": f"Bearer {token_admin}"},
     )

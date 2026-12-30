@@ -91,7 +91,8 @@ class EventEdit(BaseModel):
     ticket_event_id: UUID | None = None
     notification: bool | None = None
 
-    _optional_http_url = field_validator("ticket_url")(validators.optional_http_url)
+    # The endpoint checks that `ticket_url` is a link, only if it was changed
+    _empty_text_to_none = field_validator("ticket_url")(validators.empty_text_to_none)
     _not_null = field_validator(
         "name",
         "start",
