@@ -101,6 +101,10 @@ AUTH_CLIENTS:
 SQLITE_DB: app.db # If set, the application use a SQLite database instead of PostgreSQL, for testing or development purposes (if possible PostgreSQL should be used instead)
 DATABASE_DEBUG: False # If True, will print all SQL queries in the console
 LOG_DEBUG_MESSAGES: False
+PROFILING_SETTINGS:
+  profiling_enabled: true
+  otel_service_name: "hyperion-api"
+  otel_exporter_otlp_endpoint: "http://localhost:4318"
 
 #############
 # Factories #
