@@ -514,6 +514,7 @@ async def token(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
     request_id: str = Depends(get_request_id),
+    redis_client: Redis = Depends(get_redis_client),
 ):
     """
     Part 2 of the authorization code grant.
@@ -568,6 +569,7 @@ async def token(
         return await refresh_token_grant(
             db=db,
             settings=settings,
+            redis_client=redis_client,
             tokenreq=tokenreq,
             response=response,
             request_id=request_id,
@@ -847,6 +849,7 @@ async def authorization_code_grant(
 async def refresh_token_grant(
     db: AsyncSession,
     settings: Settings,
+    redis_client: Redis,
     tokenreq: schemas_auth.TokenReq,
     response: Response,
     request_id: str,
@@ -1012,16 +1015,28 @@ async def refresh_token_grant(
     # The auth_client may restrict the usage of the client to specific Hyperion permissions.
     # The user may have lost this permission since the authorization.
     if auth_client.permission is not None:
-        refresh_token_user = await cruds_users.get_user_by_id(
+        refresh_token_user = await cruds_users.get_user_by_id_schema(
             db=db,
             user_id=db_refresh_token.user_id,
         )
-        if refresh_token_user is None or not (
-            await has_user_permission(
-                user=refresh_token_user,
-                permission_name=auth_client.permission,
-                db=db,
+        if refresh_token_user is None:
+            raise AuthHTTPException(
+                status_code=500,
+                error="server_error",
+                error_description="User not found",
             )
+        token = schemas_auth.FunctionalTokenData(
+            sub=refresh_token_user.id,
+            account_type=refresh_token_user.account_type,
+            school_id=refresh_token_user.school_id,
+            super_admin=refresh_token_user.is_super_admin,
+            group_ids=refresh_token_user.group_ids,
+            redis_client=redis_client,
+            settings=settings,
+        )
+        if not await token.check_permission(
+            permission_name=auth_client.permission,
+            db=db,
         ):
             hyperion_access_logger.warning(
                 "Token refresh_token_grant: user is not allowed to use this client",

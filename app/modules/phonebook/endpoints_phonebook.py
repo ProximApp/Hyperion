@@ -10,7 +10,7 @@ from app.core.auth.dependencies_auth import (
     is_user_token_allowed_to,
 )
 from app.core.groups import cruds_groups, models_groups
-from app.core.groups.groups_type import AccountType
+from app.core.groups.groups_type import AccountType, GroupType
 from app.core.permissions.cruds_permissions import get_permissions_by_permission_name
 from app.core.permissions.type_permissions import ModulePermissions
 from app.core.users import cruds_users
@@ -246,10 +246,7 @@ async def create_association(
 
     # Associated groups grant their membership to every member of the association.
     # Like the `/groups` endpoint, only admins are allowed to set them.
-    if association.associated_groups and not is_user_member_of_any_group(
-        user,
-        [GroupType.admin],
-    ):
+    if association.associated_groups and not token.is_from_any_group([GroupType.admin]):
         raise HTTPException(
             status_code=403,
             detail="Only admins can set associated groups",

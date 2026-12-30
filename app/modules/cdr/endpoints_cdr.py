@@ -13,6 +13,7 @@ from fastapi import (
     WebSocket,
 )
 from fastapi.responses import FileResponse
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
@@ -33,6 +34,7 @@ from app.dependencies import (
     get_checkout_tool,
     get_db,
     get_mail_templates,
+    get_redis_client,
     get_settings,
     get_unsafe_db,
     get_websocket_connection_manager,
@@ -3649,18 +3651,18 @@ async def delete_customdata(
 
 
 async def is_user_allowed_to_use_cdr_websocket(
-    user: models_users.CoreUser,
+    token: schemas_auth.FunctionalTokenData,
     db: AsyncSession,
 ) -> bool:
     """
     The CDR websocket broadcasts users' personal data.
     Only CDR managers and members of a seller group are allowed to listen to it.
     """
-    if await has_user_permission(user, CdrPermissions.manage_cdr, db):
+    if await token.check_permission(CdrPermissions.manage_cdr, db):
         return True
     sellers = await cruds_cdr.get_sellers_by_group_ids(
         db=db,
-        group_ids=user.group_ids,
+        group_ids=token.group_ids,
     )
     return len(sellers) > 0
 
@@ -3671,11 +3673,13 @@ async def websocket_endpoint(
     ws_manager: WebsocketConnectionManager = Depends(get_websocket_connection_manager),
     db: AsyncSession = Depends(get_unsafe_db),
     settings: Settings = Depends(get_settings),
+    redis_client: Redis = Depends(get_redis_client),
 ):
     await ws_manager.manage_websocket(
         websocket=websocket,
         settings=settings,
         room=HyperionWebsocketsRoom.CDR,
         db=db,
-        is_user_allowed=is_user_allowed_to_use_cdr_websocket,
+        redis_client=redis_client,
+        is_user_token_allowed=is_user_allowed_to_use_cdr_websocket,
     )

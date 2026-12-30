@@ -8,12 +8,12 @@ from typing import Any, Literal
 from broadcaster import Broadcast
 from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.users import cruds_users, models_users
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import get_token_data
 from app.core.utils.config import Settings
-from app.types.scopes_type import ScopeType
-from app.utils.auth import auth_utils
 
 
 class HyperionWebsocketsRoom(StrEnum):
@@ -245,8 +245,9 @@ class WebsocketConnectionManager:
         settings: Settings,
         room: HyperionWebsocketsRoom,
         db: AsyncSession,
-        is_user_allowed: Callable[
-            [models_users.CoreUser, AsyncSession],
+        redis_client: Redis,
+        is_user_token_allowed: Callable[
+            [schemas_auth.FunctionalTokenData, AsyncSession],
             Awaitable[bool],
         ],
     ):
@@ -276,23 +277,13 @@ class WebsocketConnectionManager:
             )
             token = token_message.get("token", None)
 
-            token_data = auth_utils.get_token_data(
+            token_data = get_token_data(
                 settings=settings,
                 token=token,
                 request_id="websocket",
+                redis_client=redis_client,
             )
-
-            user_id = auth_utils.get_token_with_scopes(
-                [[ScopeType.API]],
-                token_data,
-            ).user_id
-            user = await cruds_users.get_user_by_id_schema(
-                db=db,
-                user_id=user_id,
-            )
-            if not user:
-                raise ValueError  # noqa: TRY301
-            if not await is_user_allowed(user, db):
+            if not await is_user_token_allowed(token_data, db):
                 raise PermissionError  # noqa: TRY301
         except WebSocketDisconnect:
             # we cannot send data over a websocket if it has already been closed
@@ -314,7 +305,7 @@ class WebsocketConnectionManager:
             "Websocket: New websocket connection from user on worker",
             extra={
                 "room": room,
-                "user_id": user.id,
+                "user_id": token_data.user_id,
                 "worker_pid": os.getpid(),
             },
         )
