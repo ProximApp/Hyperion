@@ -4,10 +4,14 @@ from datetime import UTC, datetime
 from fastapi import Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import is_user_allowed_to
 from app.core.groups.groups_type import AccountType
 from app.core.permissions.type_permissions import ModulePermissions
-from app.core.users import models_users, schemas_users
-from app.dependencies import get_db, is_user_allowed_to
+from app.core.users import models_users
+from app.core.users.dependencies_users import get_request_user
+from app.core.users.utils_users import user_simple_model_to_schema
+from app.dependencies import get_db
 from app.modules.flappybird import (
     cruds_flappybird,
     models_flappybird,
@@ -37,7 +41,7 @@ module = Module(
 )
 async def get_flappybird_score(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([FlappyBirdPermissions.access_flappybird]),
     ),
 ):
@@ -52,14 +56,14 @@ async def get_flappybird_score(
 )
 async def get_current_user_flappybird_personal_best(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([FlappyBirdPermissions.access_flappybird]),
     ),
 ):
     user_personal_best_table = (
         await cruds_flappybird.get_flappybird_personal_best_by_user_id(
             db=db,
-            user_id=user.id,
+            user_id=token.user_id,
         )
     )
 
@@ -80,14 +84,7 @@ async def get_current_user_flappybird_personal_best(
         )
     return schemas_flappybird.FlappyBirdScoreCompleteFeedBack(
         value=user_personal_best_table.value,
-        user=schemas_users.CoreUserSimple(
-            id=user_personal_best_table.user.id,
-            account_type=user_personal_best_table.user.account_type,
-            school_id=user_personal_best_table.user.school_id,
-            name=user_personal_best_table.user.name,
-            firstname=user_personal_best_table.user.firstname,
-            nickname=user_personal_best_table.user.nickname,
-        ),
+        user=user_simple_model_to_schema(user_personal_best_table.user),
         creation_time=user_personal_best_table.creation_time,
         position=position,
     )
@@ -100,9 +97,10 @@ async def get_current_user_flappybird_personal_best(
 )
 async def create_flappybird_score(
     flappybird_score: schemas_flappybird.FlappyBirdScoreBase,
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([FlappyBirdPermissions.access_flappybird]),
     ),
+    user: models_users.CoreUser = Depends(get_request_user()),
     db: AsyncSession = Depends(get_db),
 ):
     # Currently, flappybird_score is a schema instance
@@ -115,12 +113,12 @@ async def create_flappybird_score(
 
     db_flappybird_best_score = models_flappybird.FlappyBirdBestScore(
         id=score_id,
-        user_id=user.id,
+        user_id=token.user_id,
         value=flappybird_score.value,
         creation_time=creation_time,
     )
     personal_best = await cruds_flappybird.get_flappybird_personal_best_by_user_id(
-        user_id=user.id,
+        user_id=token.user_id,
         db=db,
     )
     if personal_best is None:
@@ -130,7 +128,7 @@ async def create_flappybird_score(
         )
     elif personal_best.value < flappybird_score.value:
         await cruds_flappybird.update_flappybird_best_score(
-            user_id=user.id,
+            user_id=token.user_id,
             best_score=flappybird_score.value,
             db=db,
         )
@@ -146,7 +144,7 @@ async def create_flappybird_score(
 async def remove_flappybird_score(
     targeted_user_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(
+    token: schemas_auth.FunctionalTokenData = Depends(
         is_user_allowed_to([FlappyBirdPermissions.manage_flappybird]),
     ),
 ):

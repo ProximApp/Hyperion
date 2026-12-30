@@ -5,14 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth.dependencies_auth import is_user_allowed_to
 from app.core.feed import cruds_feed, schemas_feed
 from app.core.feed.permissions_feed import FeedPermissions
 from app.core.feed.types_feed import NewsStatus, OrderBy
 from app.core.users import models_users
-from app.dependencies import (
-    get_db,
-    is_user_allowed_to,
-)
+from app.dependencies import get_db
 from app.types.module import CoreModule
 from app.types.upload import FILE_RESPONSE
 from app.utils.tools import get_file_from_data

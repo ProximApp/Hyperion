@@ -48,10 +48,19 @@ class EventBaseCreation(EventBase):
         return self
 
 
-class EventComplete(EventBase):
+class EventReturn(EventBase):
     id: UUID
-    association: Association
+    applicant_id: str
     decision: Decision
+
+
+class EventComplete(EventReturn):
+    association: Association
+
+
+class EventTicketUrlReturn(EventReturn):
+    ticket_url: str | None = None
+    ticket_event_id: UUID | None = None
 
 
 class EventCompleteTicketUrl(EventComplete):

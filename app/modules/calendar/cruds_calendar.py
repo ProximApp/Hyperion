@@ -65,13 +65,30 @@ async def get_events_by_association(
 
 async def add_event(
     db: AsyncSession,
-    event: models_calendar.Event,
-) -> models_calendar.Event:
+    event: schemas_calendar.EventTicketUrlReturn,
+):
     """Add an event to the database."""
 
-    db.add(event)
+    db.add(
+        models_calendar.Event(
+            id=event.id,
+            decision=event.decision,
+            applicant_id=event.applicant_id,
+            name=event.name,
+            description=event.description,
+            start=event.start,
+            end=event.end,
+            all_day=event.all_day,
+            recurrence_rule=event.recurrence_rule,
+            location=event.location,
+            ticket_url=event.ticket_url,
+            ticket_event_id=event.ticket_event_id,
+            ticket_url_opening=event.ticket_url_opening,
+            association_id=event.association_id,
+            notification=event.notification,
+        ),
+    )
     await db.flush()
-    return event
 
 
 async def edit_event(

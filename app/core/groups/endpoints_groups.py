@@ -11,27 +11,20 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import schemas_auth
+from app.core.auth.dependencies_auth import is_user_admin, is_user_token
 from app.core.groups import cruds_groups, models_groups, schemas_groups
 from app.core.groups.factory_groups import CoreGroupsFactory
 from app.core.groups.groups_type import GroupType
 from app.core.notification.utils_notification import get_topics_restricted_to_group_id
-from app.core.users import cruds_users, models_users
-from app.dependencies import (
-    get_db,
-    get_notification_manager,
-    get_request_id,
-    is_user,
-    is_user_in,
-)
+from app.core.users import cruds_users, schemas_users
+from app.core.users.dependencies_users import get_request_user
+from app.dependencies import get_db, get_notification_manager, get_request_id
 from app.types.content_type import ContentType
 from app.types.module import CoreModule
 from app.types.upload import FILE_RESPONSE, UploadFile
 from app.utils.communication.notifications import NotificationManager
-from app.utils.tools import (
-    compress_and_save_image_file,
-    get_file_from_data,
-    is_user_member_of_any_group,
-)
+from app.utils.tools import compress_and_save_image_file, get_file_from_data
 
 router = APIRouter(tags=["Groups"])
 
@@ -52,20 +45,11 @@ hyperion_security_logger = logging.getLogger("hyperion.security")
 )
 async def read_groups(
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
 ):
     """
     Return all groups from database as a list of dictionaries
     """
-    if not user.is_super_admin and not is_user_member_of_any_group(
-        user=user,
-        allowed_groups=[GroupType.admin],
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="You are not allowed to access this resource",
-        )
-
     return await cruds_groups.get_groups(db)
 
 
@@ -77,7 +61,7 @@ async def read_groups(
 async def read_group(
     group_id: str,
     db: AsyncSession = Depends(get_db),
-    user=Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
 ):
     """
     Return group with id from database as a dictionary. This includes a list of users being members of the group.
@@ -99,7 +83,7 @@ async def read_group(
 async def create_group(
     group: schemas_groups.CoreGroupCreate,
     db: AsyncSession = Depends(get_db),
-    user=Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
 ):
     """
     Create a new group.
@@ -128,7 +112,7 @@ async def update_group(
     group_id: str,
     group_update: schemas_groups.CoreGroupUpdate,
     db: AsyncSession = Depends(get_db),
-    user=Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
 ):
     """
     Update the name or the description of a group.
@@ -141,7 +125,7 @@ async def update_group(
         raise HTTPException(status_code=404, detail="Group not found")
 
     # If the request ask to update the group name, we need to check it is available
-    if group_update.name and group_update.name != group.name:
+    if group_update.name is not None and group_update.name != group.name:
         if (
             await cruds_groups.get_group_by_name(group_name=group_update.name, db=db)
             is not None
@@ -162,7 +146,8 @@ async def update_group(
 async def create_membership(
     membership: schemas_groups.CoreMembership,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    user: schemas_users.CoreUser = Depends(get_request_user()),
     request_id: str = Depends(get_request_id),
 ):
     """
@@ -176,7 +161,7 @@ async def create_membership(
     group_db = await cruds_groups.get_group_by_id(group_id=membership.group_id, db=db)
     if group_db is None:
         raise HTTPException(status_code=400, detail="Invalid group_id")
-    user_db = await cruds_users.get_user_by_id(user_id=membership.user_id, db=db)
+    user_db = await cruds_users.get_user_by_id_schema(user_id=membership.user_id, db=db)
     if user_db is None:
         raise HTTPException(status_code=400, detail="Invalid user_id")
 
@@ -208,7 +193,8 @@ async def create_membership(
 async def create_batch_membership(
     batch_membership: schemas_groups.CoreBatchMembership,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    user: schemas_users.CoreUser = Depends(get_request_user()),
     request_id: str = Depends(get_request_id),
 ):
     """
@@ -238,7 +224,7 @@ async def create_batch_membership(
     )
 
     for email in batch_membership.user_emails:
-        user_db = await cruds_users.get_user_by_email(db=db, email=email)
+        user_db = await cruds_users.get_user_by_email_schema(db=db, email=email)
 
         # We only want to add existing users to the group
         if user_db is not None:
@@ -262,7 +248,8 @@ async def create_batch_membership(
 async def delete_membership(
     membership: schemas_groups.CoreMembershipDelete,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    user: schemas_users.CoreUser = Depends(get_request_user()),
     request_id: str = Depends(get_request_id),
     notification_manager: NotificationManager = Depends(get_notification_manager),
 ):
@@ -310,7 +297,8 @@ async def delete_membership(
 async def delete_batch_membership(
     batch_membership: schemas_groups.CoreBatchDeleteMembership,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
+    user: schemas_users.CoreUser = Depends(get_request_user()),
     request_id: str = Depends(get_request_id),
     notification_manager: NotificationManager = Depends(get_notification_manager),
 ):
@@ -365,7 +353,7 @@ async def delete_batch_membership(
 async def delete_group(
     group_id: str,
     db: AsyncSession = Depends(get_db),
-    user=Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
 ):
     """
     Delete group from database.
@@ -394,7 +382,7 @@ async def create_group_logo(
     group_id: str,
     image: UploadFile,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user_in(GroupType.admin)),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin()),
 ):
     """
     Upload a logo for a group.
@@ -431,7 +419,7 @@ async def create_group_logo(
 async def read_user_profile_picture(
     group_id: str,
     db: AsyncSession = Depends(get_db),
-    user: models_users.CoreUser = Depends(is_user()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token()),
 ):
     """
     Get the logo of a group.

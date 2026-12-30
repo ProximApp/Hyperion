@@ -3,6 +3,7 @@
 import unicodedata
 from collections.abc import Sequence
 from uuid import UUID
+from warnings import deprecated
 
 from sqlalchemy import (
     ColumnElement,
@@ -23,7 +24,7 @@ from app.core.groups import models_groups
 from app.core.groups.groups_type import AccountType
 from app.core.schools.schools_type import SchoolType
 from app.core.users import models_users, schemas_users
-from app.core.users.utils_users import user_simple_model_to_schema
+from app.core.users.utils_users import user_model_to_schema, user_simple_model_to_schema
 
 
 async def count_users(db: AsyncSession) -> int:
@@ -159,6 +160,7 @@ async def get_users(
     return result.scalars().all()
 
 
+@deprecated("Use get_user_by_id_schema instead")
 async def get_user_by_id(
     db: AsyncSession,
     user_id: str,
@@ -174,6 +176,17 @@ async def get_user_by_id(
         ),
     )
     return result.scalars().first()
+
+
+async def get_user_by_id_schema(
+    db: AsyncSession,
+    user_id: str,
+) -> schemas_users.CoreUser | None:
+    result = await db.execute(
+        select(models_users.CoreUser).where(models_users.CoreUser.id == user_id),
+    )
+    user = result.scalars().first()
+    return user_model_to_schema(user) if user else None
 
 
 async def get_users_search(
@@ -253,6 +266,18 @@ async def get_user_by_email(
         ),
     )
     return result.scalars().first()
+
+
+async def get_user_by_email_schema(
+    db: AsyncSession,
+    email: str,
+) -> schemas_users.CoreUser | None:
+    """Return user with id from database as a Pydantic schema"""
+
+    db_user = await get_user_by_email(db=db, email=email)
+    if db_user is None:
+        return None
+    return user_model_to_schema(db_user)
 
 
 async def update_user(
