@@ -540,6 +540,21 @@ async def test_edit_event_which_already_has_an_invalid_link(client: TestClient) 
     assert (await get_calendar_event(event.id)).name == "Coding night"
 
 
+async def test_edit_event_removes_the_ticket_event(client: TestClient) -> None:
+    event = await add_calendar_event(ticket_url=None, ticket_event_id=ticket_event.id)
+
+    response = client.patch(
+        f"/calendar/events/{event.id}",
+        json={"ticket_url": None, "ticket_event_id": None},
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+
+    assert response.status_code == 204
+    edited_event = await get_calendar_event(event.id)
+    assert edited_event.ticket_event_id is None
+    assert edited_event.ticket_url_opening is None
+
+
 async def test_edit_event_removes_the_ticket_url(client: TestClient) -> None:
     event = await add_calendar_event()
 

@@ -505,11 +505,15 @@ async def edit_event(
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
 
+    ticket_event_id = (
+        event_edit.ticket_event_id
+        if "ticket_event_id" in event_edit.model_fields_set
+        else old_event.ticket_event_id
+    )
     if (
         "ticket_url" in event_edit.model_fields_set
         and event_edit.ticket_url is None
-        and event_edit.ticket_event_id is None
-        and old_event.ticket_event_id is None
+        and ticket_event_id is None
     ):
         # The opening date is meaningless without the link
         event_edit.ticket_url_opening = None
