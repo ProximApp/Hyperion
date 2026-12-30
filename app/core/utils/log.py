@@ -51,8 +51,6 @@ _RESERVED_RECORD_ATTRS = frozenset(
 
 class ColoredConsoleFormatter(uvicorn.logging.DefaultFormatter):
     class ConsoleColors(StrEnum):
-        """Colors can be found here: https://talyian.github.io/ansicolors/"""
-
         DEBUG = "\033[38;5;12m"
         INFO = "\033[38;5;10m"
         WARNING = "\033[38;5;11m"
@@ -82,42 +80,62 @@ class ColoredConsoleFormatter(uvicorn.logging.DefaultFormatter):
                 + self.ConsoleColors[logging.getLevelName(level)]
                 + "%(message)s"
                 + self.ConsoleColors.END
-                + " [trace_id=%(trace_id)s span_id=%(span_id)s]"
             )
-            level_formatter = logging.Formatter(fmt, self.datefmt)
-            self.formatters[level] = level_formatter
+
+            self.formatters[level] = logging.Formatter(fmt, self.datefmt)
 
     def format(self, record: logging.LogRecord) -> str:
-        formatter: logging.Formatter = self.formatters.get(
+        formatter = self.formatters.get(
             record.levelno,
             self.formatters[logging.ERROR],
         )
 
-        # We check if the record has extra fields, which are passed via extra={...} at the call site (logger.info(...)). If so, we add them to the message.
-        extra_fields = {
-            key: value
-            for key, value in record.__dict__.items()
-            if key not in _RESERVED_RECORD_ATTRS
-        }
-        if not extra_fields:
-            return formatter.format(record)
-
-        # We temporarily modify the record to include the extra fields in the message, then we restore the original message and args after formatting.
-        # The restoration is necessary because the record is reused by other handlers, and we don't want to modify it permanently.
+        # We temporarily modify the record to include the extra fields in the message,
+        # then we restore the original message and args after formatting.
+        # The restoration is necessary because the record is reused by other handlers,
+        # and we don't want to modify it permanently.
         original_msg = record.msg
         original_args = record.args
+
         try:
-            # If the extra fields correspond to the RequestData model, we format them as request string for better readability in the console.
-            # Request format : "IP:PORT - METHOD /path" status_code (request_id)"
-            request_data = RequestData.model_validate(extra_fields)
-            record.msg = f'{request_data.ip}:{request_data.port} - "{request_data.method} {request_data.path}" {request_data.status_code} ({request_data.request_id})'
+            # We check if the record has extra fields, which are passed via extra={...}
+            # at the call site (logger.info(...)). If so, we add them to the message.
+            extra_fields = {
+                key: value
+                for key, value in record.__dict__.items()
+                if key not in _RESERVED_RECORD_ATTRS
+            }
+
+            # Format the request message first
+            if extra_fields:
+                try:
+                    # If the extra fields correspond to the RequestData model,
+                    # we format them as request string for better readability in the console.
+                    # Request format : "IP:PORT - METHOD /path" status_code (request_id)"
+                    request_data = RequestData.model_validate(extra_fields)
+
+                    record.msg = (
+                        f"{request_data.ip}:{request_data.port} "
+                        f'- "{request_data.method} {request_data.path}" '
+                        f"{request_data.status_code} ({request_data.request_id})"
+                    )
+
+                except ValidationError:
+                    record.msg = f"{record.msg} - " + ", ".join(
+                        f"{key}={value!s}" for key, value in extra_fields.items()
+                    )
+
+            # Append OpenTelemetry context at the end
+            trace_id = getattr(record, "trace_id", None)
+            span_id = getattr(record, "span_id", None)
+
+            if trace_id and span_id:
+                record.msg = f"{record.msg} [trace_id={trace_id} span_id={span_id}]"
+
             record.args = None
+
             return formatter.format(record)
-        except ValidationError:
-            # If the extra fields do not correspond to the RequestData model, we format them as key=value pairs for better readability in the console.
-            record.msg = f"{record.msg} - {', '.join(f'{key}={value!s}' for key, value in extra_fields.items())}"
-            record.args = None
-            return formatter.format(record)
+
         finally:
             record.msg = original_msg
             record.args = original_args
@@ -133,9 +151,14 @@ class JSONFormatter(logging.Formatter):
             "logger": record.name,
             "level": record.levelname,
             "message": record.getMessage(),
-            "trace_id": getattr(record, "trace_id", None),
-            "span_id": getattr(record, "span_id", None),
         }
+
+        trace_id = getattr(record, "trace_id", None)
+        span_id = getattr(record, "span_id", None)
+        if trace_id:
+            payload["trace_id"] = trace_id
+        if span_id:
+            payload["span_id"] = span_id
 
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)

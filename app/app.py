@@ -20,9 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from fastapi.telemetry import TelemetryConfig
-from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
-from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import IntegrityError
@@ -726,7 +724,6 @@ def get_application(settings: Settings, drop_db: bool = False) -> FastAPI:
 
     # Create telemetry providers before FastAPI initialization
     tracer_provider, meter_provider = configure_telemetry(settings.PROFILING_SETTINGS)
-
     telemetry_config: TelemetryConfig = {
         "tracer_provider": tracer_provider,
         "meter_provider": meter_provider,
@@ -772,8 +769,6 @@ def get_application(settings: Settings, drop_db: bool = False) -> FastAPI:
         generate_unique_id_function=use_route_path_as_operation_id,
         telemetry=telemetry_config,
     )
-    if settings.ENABLE_PROMETHEUS_METRICS:
-        Instrumentator().instrument(app).expose(app)
     app.include_router(api.api_router)
 
     app.add_middleware(

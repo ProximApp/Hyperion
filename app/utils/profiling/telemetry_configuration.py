@@ -23,7 +23,6 @@ def configure_telemetry(
     OTLP tracer endpoint: The endpoint for the OTLP tracer exporter.
     OTLP meter endpoint: The endpoint for the OTLP meter exporter.
     """
-
     if telemetry_settings is None or not telemetry_settings.profiling_enabled:
         return None, None
 
@@ -37,7 +36,7 @@ def configure_telemetry(
     meter_provider = None
 
     # Tracing
-    if not telemetry_settings.otel_tracer_otlp_endpoint:
+    if telemetry_settings.otel_tracer_otlp_endpoint:
         tracer_provider = TracerProvider(resource=resource)
 
         span_exporter = OTLPSpanExporter(
@@ -48,7 +47,7 @@ def configure_telemetry(
         trace.set_tracer_provider(tracer_provider)
 
     # Metrics
-    if not telemetry_settings.otel_meter_otlp_endpoint:
+    if telemetry_settings.otel_meter_otlp_endpoint:
         metric_exporter = OTLPMetricExporter(
             endpoint=telemetry_settings.otel_meter_otlp_endpoint,
         )
