@@ -15,6 +15,8 @@ from app.core.tickets import models_tickets, utils_tickets
 from app.core.tickets.endpoints_tickets import TicketsPermissions
 from app.core.tickets.types_tickets import AnswerType
 from app.core.users import models_users
+from app.modules.calendar import models_calendar
+from app.modules.calendar.types_calendar import Decision
 from tests.commons import (
     add_object_to_db,
     create_api_access_token,
@@ -2034,6 +2036,64 @@ def test_delete_event_linked_to_feed(client: TestClient):
     )
     assert response.status_code == 400
     assert response.json()["detail"] == "Cannot delete event linked to the feed"
+
+
+async def test_delete_event_linked_to_a_declined_calendar_event(
+    client: TestClient,
+) -> None:
+    # A declined event is not in the feed, but keeps its ticket event
+    ticket_event = models_tickets.TicketEvent(
+        id=uuid.uuid4(),
+        store_id=store.id,
+        name="Test Event Linked to Calendar",
+        open_datetime=datetime.now(tz=UTC) - timedelta(days=1),
+        close_datetime=datetime.now(tz=UTC) + timedelta(days=1),
+        quota=10,
+        disabled=False,
+        sessions=[],
+        categories=[],
+        questions=[],
+    )
+    await add_object_to_db(ticket_event)
+    question = models_tickets.Question(
+        id=uuid.uuid4(),
+        event_id=ticket_event.id,
+        question="Kept question",
+        answer_type=AnswerType.TEXT,
+        price=None,
+        required=False,
+        disabled=False,
+    )
+    await add_object_to_db(question)
+    await add_object_to_db(
+        models_calendar.Event(
+            id=uuid.uuid4(),
+            name="Declined event",
+            association_id=core_association.id,
+            applicant_id=user.id,
+            start=datetime.now(tz=UTC),
+            end=datetime.now(tz=UTC) + timedelta(hours=1),
+            all_day=False,
+            location="Skylab",
+            description=None,
+            decision=Decision.declined,
+            recurrence_rule=None,
+            ticket_url=None,
+            ticket_url_opening=None,
+            notification=False,
+            ticket_event_id=ticket_event.id,
+        ),
+    )
+
+    response = client.delete(
+        f"/tickets/admin/events/{ticket_event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Cannot delete event linked to another object"
+
+    async with get_TestingSessionLocal()() as db:
+        assert await db.get(models_tickets.Question, question.id) is not None
 
 
 def test_delete_event(client: TestClient):

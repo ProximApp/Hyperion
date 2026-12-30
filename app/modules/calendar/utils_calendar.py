@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
@@ -16,6 +17,8 @@ from app.core.utils.config import Settings
 from app.modules.calendar import models_calendar
 from app.modules.calendar.types_calendar import Decision
 from app.utils.communication.notifications import NotificationTool
+
+hyperion_error_logger = logging.getLogger("hyperion.error")
 
 root = "event"
 calendar_file_path = "data/ics/ae_calendar.ics"
@@ -76,14 +79,15 @@ async def edit_event_feed_news(
 
 
 async def delete_event_feed_news(
-    news_id: UUID,
+    event_id: UUID,
     db: AsyncSession,
 ):
     """
-    module: could be "event" or "ticket"
+    Delete all the news related to the event, even if it is linked to a ticket event
     """
     await delete_feed_news(
-        news_id=news_id,
+        news_related_module_root=root,
+        news_related_module_object_id=event_id,
         db=db,
     )
 
@@ -120,7 +124,13 @@ async def create_icalendar_file(
             ical_event.add("organizer", event.association.name)
             ical_event.add("location", event.location)
             if event.recurrence_rule:
-                ical_event.add("rrule", vRecur.from_ical(event.recurrence_rule))
+                try:
+                    ical_event.add("rrule", vRecur.from_ical(event.recurrence_rule))
+                except ValueError:
+                    # One invalid rule should not prevent from editing all the other events
+                    hyperion_error_logger.exception(
+                        f"Calendar: invalid recurrence rule for event {event.id}",
+                    )
 
             calendar.add_component(ical_event)
 
