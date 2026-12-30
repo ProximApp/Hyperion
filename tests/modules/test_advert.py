@@ -6,6 +6,8 @@ import pytest_asyncio
 from fastapi.testclient import TestClient
 
 from app.core.associations import models_associations
+from app.core.feed import cruds_feed
+from app.core.feed.types_feed import NewsStatus
 from app.core.groups import models_groups
 from app.core.users import models_users
 from app.modules.advert import models_advert
@@ -15,6 +17,7 @@ from tests.commons import (
     create_api_access_token,
     create_groups_with_permissions,
     create_user_with_groups,
+    get_TestingSessionLocal,
 )
 
 admin_group: models_groups.CoreGroup
@@ -156,6 +159,51 @@ async def test_delete_advert(client: TestClient) -> None:
         headers={"Authorization": f"Bearer {token_advertiser}"},
     )
     assert response.status_code == 204
+
+
+def create_advert_with_news(client: TestClient) -> str:
+    response = client.post(
+        "/advert/adverts",
+        json={
+            "title": "Advert with a news",
+            "content": "Example of advert",
+            "advertiser_id": str(association.id),
+            "post_to_feed": True,
+            "notification": False,
+        },
+        headers={"Authorization": f"Bearer {token_advertiser}"},
+    )
+    assert response.status_code == 201
+    return str(response.json()["id"])
+
+
+async def get_adverts_with_news() -> set[str]:
+    async with get_TestingSessionLocal()() as db:
+        return {
+            str(news.news_related_module_object_id)
+            for news in await cruds_feed.get_news(
+                status=list(NewsStatus),
+                limit=1000,
+                db=db,
+            )
+            if news.news_related_module_root == "advert"
+        }
+
+
+async def test_delete_advert_removes_its_news(client: TestClient) -> None:
+    deleted_advert_id = create_advert_with_news(client)
+    other_advert_id = create_advert_with_news(client)
+    assert {deleted_advert_id, other_advert_id} <= await get_adverts_with_news()
+
+    response = client.delete(
+        f"/advert/adverts/{deleted_advert_id}",
+        headers={"Authorization": f"Bearer {token_advertiser}"},
+    )
+
+    assert response.status_code == 204
+    adverts_with_news = await get_adverts_with_news()
+    assert deleted_advert_id not in adverts_with_news
+    assert other_advert_id in adverts_with_news
 
 
 def test_create_picture(client: TestClient) -> None:
