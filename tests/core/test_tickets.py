@@ -1,5 +1,6 @@
 import csv
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from io import StringIO
 from typing import Any
@@ -7,7 +8,8 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
-from pytest_mock import MockerFixture
+from pytest_mock import MockerFixture, MockType
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import dependencies
 from app.core.associations.models_associations import CoreAssociation
@@ -1610,6 +1612,104 @@ async def test_ticket_accept_change_over_after_a_new_request(client: TestClient)
     response = client.post(accept_url, follow_redirects=False)
     assert "message?type=ticket_change_over_invalid" in response.headers["location"]
     assert await get_ticket_owner(ticket.id) == user.id
+
+
+async def accept_change_over_with_concurrent_change(
+    client: TestClient,
+    mocker: MockerFixture,
+    ticket: models_tickets.Checkout,
+    change: Callable[[AsyncSession], Awaitable[None]],
+) -> MockType:
+    """Accept the transfer of the ticket. `change` is committed after the endpoint read the ticket."""
+    get_ticket_by_id = cruds_tickets.get_ticket_by_id
+
+    async def get_ticket_then_change(ticket_id: uuid.UUID, db: AsyncSession):
+        read_ticket = await get_ticket_by_id(ticket_id=ticket_id, db=db)
+        async with get_TestingSessionLocal()() as other_db:
+            await change(other_db)
+            await other_db.commit()
+        return read_ticket
+
+    await add_object_to_db(
+        models_tickets.TicketChangeOverInvitation(
+            ticket_id=ticket.id,
+            new_user_id=seller_can_manage_event_user.id,
+            token=f"token_{ticket.id}",
+        ),
+    )
+    get_ticket_patch = mocker.patch(
+        "app.core.tickets.endpoints_tickets.cruds_tickets.get_ticket_by_id",
+        side_effect=get_ticket_then_change,
+    )
+    send_notification_patch = mocker.patch(
+        "app.core.tickets.endpoints_tickets.NotificationTool.send_notification_to_user",
+    )
+
+    response = client.post(
+        f"/tickets/user/me/tickets/change-over/accept?token=token_{ticket.id}",
+        follow_redirects=False,
+    )
+    get_ticket_patch.assert_called_once()
+    mocker.stop(get_ticket_patch)
+
+    assert "message?type=ticket_change_over_success" in response.headers["location"]
+    assert await get_ticket_owner(ticket.id) == seller_can_manage_event_user.id
+    return send_notification_patch
+
+
+async def test_ticket_accept_change_over_twice_at_the_same_time(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    ticket = await add_ticket()
+
+    async def accept(db: AsyncSession) -> None:
+        await cruds_tickets.change_ticket_owner(
+            ticket_id=ticket.id,
+            previous_user_id=user.id,
+            new_user_id=seller_can_manage_event_user.id,
+            db=db,
+        )
+
+    send_notification_patch = await accept_change_over_with_concurrent_change(
+        client,
+        mocker,
+        ticket,
+        accept,
+    )
+
+    # The other request already sent them
+    send_notification_patch.assert_not_called()
+
+
+async def test_ticket_accept_change_over_during_a_new_request(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    """The invitation sent by the previous owner must not be usable anymore"""
+    ticket = await add_ticket()
+
+    async def request_another_change_over(db: AsyncSession) -> None:
+        await cruds_tickets.delete_ticket_change_over_invitation(
+            ticket_id=ticket.id,
+            db=db,
+        )
+        await cruds_tickets.create_ticket_change_over_invitation(
+            ticket_id=ticket.id,
+            new_user_id=user.id,
+            token="concurrent_token",
+            db=db,
+        )
+
+    send_notification_patch = await accept_change_over_with_concurrent_change(
+        client,
+        mocker,
+        ticket,
+        request_another_change_over,
+    )
+
+    assert send_notification_patch.call_count == 2
+    assert await get_invitation(ticket.id) is None
 
 
 async def test_ticket_request_change_over_for_scanned_ticket(client: TestClient):

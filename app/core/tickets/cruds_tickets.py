@@ -691,14 +691,25 @@ async def mark_ticket_as_scanned(
 
 async def change_ticket_owner(
     ticket_id: UUID,
+    previous_user_id: str,
     new_user_id: str,
     db: AsyncSession,
-):
-    await db.execute(
+) -> bool:
+    """
+    Give a ticket to another user, if it still belongs to `previous_user_id`.
+
+    Return False if the ticket was already given by a concurrent request.
+    """
+    result = await db.execute(
         update(models_tickets.Checkout)
-        .where(models_tickets.Checkout.id == ticket_id)
-        .values(user_id=new_user_id),
+        .where(
+            models_tickets.Checkout.id == ticket_id,
+            models_tickets.Checkout.user_id == previous_user_id,
+        )
+        .values(user_id=new_user_id)
+        .returning(models_tickets.Checkout.id),
     )
+    return result.scalar_one_or_none() is not None
 
 
 async def count_tickets_by_event_id(
@@ -965,6 +976,22 @@ async def delete_ticket_change_over_invitation(
     await db.execute(
         delete(models_tickets.TicketChangeOverInvitation).where(
             models_tickets.TicketChangeOverInvitation.ticket_id == ticket_id,
+        ),
+    )
+
+
+async def delete_replaced_ticket_change_over_invitation(
+    ticket_id: UUID,
+    accepted_token: str,
+    db: AsyncSession,
+):
+    """
+    Delete the invitation of a ticket, unless it is the one that was accepted.
+    """
+    await db.execute(
+        delete(models_tickets.TicketChangeOverInvitation).where(
+            models_tickets.TicketChangeOverInvitation.ticket_id == ticket_id,
+            models_tickets.TicketChangeOverInvitation.token != accepted_token,
         ),
     )
 

@@ -598,9 +598,23 @@ async def ticket_accept_change_over(
 
     # We keep the invitation, to be able to answer that the transfer was accepted if the user clicks twice.
     # It will be deleted if the new owner asks for another transfer.
-    await cruds_tickets.change_ticket_owner(
+    was_transferred = await cruds_tickets.change_ticket_owner(
         ticket_id=invitation.ticket_id,
+        previous_user_id=previous_user_id,
         new_user_id=invitation.new_user_id,
+        db=db,
+    )
+    if not was_transferred:
+        # Both clicks were handled at the same time, the other one sends the notifications
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_success,
+            settings=settings,
+            status_code=303,
+        )
+    # The previous owner may have asked for another transfer in the meantime
+    await cruds_tickets.delete_replaced_ticket_change_over_invitation(
+        ticket_id=invitation.ticket_id,
+        accepted_token=token,
         db=db,
     )
 
