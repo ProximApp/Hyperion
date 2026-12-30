@@ -661,6 +661,26 @@ async def update_event(
         db=db,
     )
 
+    open_datetime = event_update.open_datetime or event.open_datetime
+    # The closing date can be removed with an explicit null
+    close_datetime = (
+        event_update.close_datetime
+        if "close_datetime" in event_update.model_fields_set
+        else event.close_datetime
+    )
+    # Clients send the dates even if they did not change. An event which already has
+    # invalid dates should still be editable, for example to be disabled.
+    are_dates_updated = (open_datetime, close_datetime) != (
+        event.open_datetime,
+        event.close_datetime,
+    )
+    if (
+        are_dates_updated
+        and close_datetime is not None
+        and close_datetime <= open_datetime
+    ):
+        raise HTTPException(400, "The closing date must be after the opening date")
+
     if event_update.open_datetime is not None:
         # We want to update the datetime in the feed
         news = await utils_feed.get_news_by_news_related_module_root_and_news_related_module_object_id(

@@ -3,7 +3,10 @@ A collection of Pydantic validators
 See https://pydantic-docs.helpmanual.io/usage/validators/#reuse-validators
 """
 
+from typing import Annotated
+
 import phonenumbers
+from pydantic import StringConstraints
 
 
 def password_validator(password: str) -> str:
@@ -57,4 +60,21 @@ def trailing_spaces_remover(value: str | None) -> str | None:
     """
     if value is not None:
         return value.strip()
+    return value
+
+
+NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+def not_null[T](value: T | None) -> T:
+    """
+    Refuse an explicit null, for optional fields of an update that correspond to a non-nullable column.
+
+    Omitting the field is still possible, as Pydantic does not validate default values.
+
+    This function is intended to be used as a Pydantic validator:
+    https://pydantic-docs.helpmanual.io/usage/validators/#reuse-validators
+    """
+    if value is None:
+        raise ValueError("This field can not be null")  # noqa: TRY003
     return value

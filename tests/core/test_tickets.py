@@ -1922,6 +1922,228 @@ def test_update_event_disable(client: TestClient):
     assert event_id not in {event["id"] for event in open_events_response.json()}
 
 
+def event_payload(**fields: Any) -> dict[str, Any]:
+    return {
+        "store_id": str(store.id),
+        "name": "Test Event",
+        "open_datetime": "2030-01-10T10:00:00Z",
+        "sessions": [{"name": "Session", "start_datetime": "2030-01-20T10:00:00Z"}],
+        "categories": [{"name": "Category", "price": 1000}],
+        "questions": [],
+        **fields,
+    }
+
+
+async def add_event_with_dates(
+    open_datetime: datetime,
+    close_datetime: datetime | None,
+) -> models_tickets.TicketEvent:
+    event = models_tickets.TicketEvent(
+        id=uuid.uuid4(),
+        store_id=store.id,
+        name="Event with dates",
+        open_datetime=open_datetime,
+        close_datetime=close_datetime,
+        quota=10,
+        disabled=False,
+        sessions=[],
+        categories=[],
+        questions=[],
+    )
+    await add_object_to_db(event)
+    return event
+
+
+async def get_event_from_db(event_id: uuid.UUID) -> models_tickets.TicketEvent:
+    async with get_TestingSessionLocal()() as db:
+        event = await db.get(models_tickets.TicketEvent, event_id)
+        assert event is not None
+        return event
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"name": ""},
+        {"name": "  "},
+        {"quota": -1},
+        {"close_datetime": "2030-01-10T10:00:00Z"},
+        {"close_datetime": "2030-01-09T10:00:00Z"},
+        # Dates without and with a timezone can not be compared
+        {"close_datetime": "2030-01-11T10:00:00"},
+        {"sessions": [{"name": " ", "start_datetime": "2030-01-20T10:00:00Z"}]},
+        {
+            "sessions": [
+                {"name": "S", "start_datetime": "2030-01-20T10:00:00Z", "quota": -1},
+            ],
+        },
+        {"categories": [{"name": "", "price": 1000}]},
+        {"categories": [{"name": "C", "price": 1000, "quota": -1}]},
+        {"questions": [{"question": "", "answer_type": "text", "required": False}]},
+    ],
+)
+def test_create_event_with_invalid_fields(fields: dict[str, Any], client: TestClient):
+    response = client.post(
+        "/tickets/admin/events/",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=event_payload(**fields),
+    )
+    assert response.status_code == 422
+
+
+def test_create_event_with_null_quota_and_spaces_in_name(client: TestClient):
+    response = client.post(
+        "/tickets/admin/events/",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=event_payload(name=" Gala ", quota=0),
+    )
+    assert response.status_code == 201
+    assert response.json()["name"] == "Gala"
+    assert response.json()["quota"] == 0
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"name": " "},
+        {"name": None},
+        {"open_datetime": None},
+        {"disabled": None},
+        {"quota": -1},
+        {"open_datetime": "2030-01-10T10:00:00"},
+    ],
+)
+async def test_update_event_with_invalid_fields(
+    fields: dict[str, Any],
+    client: TestClient,
+):
+    response = client.patch(
+        f"/tickets/admin/events/{global_event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=fields,
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"open_datetime": "2030-01-20T10:00:00Z"},
+        {"close_datetime": "2030-01-10T10:00:00Z"},
+        {
+            "open_datetime": "2030-01-12T10:00:00Z",
+            "close_datetime": "2030-01-11T10:00:00Z",
+        },
+    ],
+)
+async def test_update_event_with_reversed_dates(
+    fields: dict[str, Any],
+    client: TestClient,
+):
+    open_datetime = datetime(2030, 1, 10, 10, tzinfo=UTC)
+    event = await add_event_with_dates(
+        open_datetime,
+        datetime(2030, 1, 20, 10, tzinfo=UTC),
+    )
+
+    response = client.patch(
+        f"/tickets/admin/events/{event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=fields,
+    )
+
+    assert response.status_code == 400
+    assert (
+        response.json()["detail"] == "The closing date must be after the opening date"
+    )
+    assert (await get_event_from_db(event.id)).open_datetime == open_datetime
+
+
+async def test_update_event_removes_closing_date_and_quota(client: TestClient):
+    event = await add_event_with_dates(
+        datetime(2030, 1, 10, 10, tzinfo=UTC),
+        datetime(2030, 1, 20, 10, tzinfo=UTC),
+    )
+
+    response = client.patch(
+        f"/tickets/admin/events/{event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json={
+            "open_datetime": "2030-01-25T10:00:00Z",
+            "close_datetime": None,
+            "quota": None,
+        },
+    )
+
+    assert response.status_code == 204
+    updated_event = await get_event_from_db(event.id)
+    assert updated_event.close_datetime is None
+    assert updated_event.quota is None
+
+
+async def test_update_event_which_already_has_reversed_dates(client: TestClient):
+    """The application always sends the dates, even to disable an event"""
+    event = await add_event_with_dates(
+        datetime(2030, 1, 20, 10, tzinfo=UTC),
+        datetime(2030, 1, 10, 10, tzinfo=UTC),
+    )
+
+    response = client.patch(
+        f"/tickets/admin/events/{event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json={
+            "open_datetime": "2030-01-20T10:00:00Z",
+            "close_datetime": "2030-01-10T10:00:00Z",
+            "disabled": True,
+        },
+    )
+
+    assert response.status_code == 204
+    assert (await get_event_from_db(event.id)).disabled
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"name": ""}, {"name": None}, {"quota": -1}, {"start_datetime": None}],
+)
+def test_update_session_with_invalid_fields(fields: dict[str, Any], client: TestClient):
+    response = client.patch(
+        f"/tickets/admin/events/{global_event.id}/sessions/{event_session.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=fields,
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"name": ""}, {"name": None}, {"quota": -1}, {"price": None}],
+)
+def test_update_category_with_invalid_fields(
+    fields: dict[str, Any],
+    client: TestClient,
+):
+    response = client.patch(
+        f"/tickets/admin/events/{global_event.id}/categories/{event_category.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=fields,
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("fields", [{"question": " "}, {"question": None}])
+def test_update_question_with_invalid_fields(
+    fields: dict[str, Any],
+    client: TestClient,
+):
+    response = client.patch(
+        f"/tickets/admin/events/{global_event.id}/questions/{global_event_optionnal_question_id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=fields,
+    )
+    assert response.status_code == 422
+
+
 # create_session
 
 
