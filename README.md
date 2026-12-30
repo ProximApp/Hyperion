@@ -548,7 +548,8 @@ Hyperion supports profiling and telemetry using OpenTelemetry. Profiling can be 
 
 - `profiling_enabled`: Set to `true` to enable profiling.
 - `otel_service_name`: The service name for OpenTelemetry.
-- `otel_exporter_otlp_endpoint`: The endpoint for the OTLP exporter.
+- `otel_tracer_otlp_endpoint`: The endpoint for the OTLP tracer.
+- `otel_meter_otlp_endpoint`: The endpoint for the OTLP metrics exporter.
 
 Ensure that an OpenTelemetry collector is running and accessible at the specified endpoint to collect and visualize profiling data.
 
