@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
+from pytest_mock import MockerFixture
 
 from app.core.associations import models_associations
 from app.core.feed import models_feed
@@ -751,3 +752,32 @@ async def test_decline_approved_event_removes_it_from_the_feed(
 
     assert get_event_news(client, event_id) == []
     assert str(event_id) not in get_ical_content(client)
+
+
+async def test_approve_event_again_does_not_duplicate_its_news(
+    client: TestClient,
+    mocker: MockerFixture,
+) -> None:
+    send_notification = mocker.patch(
+        "app.utils.communication.notifications.NotificationTool.send_notification_to_topic",
+    )
+    event_id = await add_event_with_news(
+        "To approve",
+        decision=Decision.pending,
+        news_count=0,
+        notification=True,
+    )
+
+    for _ in range(2):
+        response = client.patch(
+            f"/calendar/events/{event_id}/reply/approved",
+            headers={"Authorization": f"Bearer {token_admin}"},
+        )
+        assert response.status_code == 204
+
+        news = get_event_news(client, event_id)
+        assert [(n["title"], n["status"]) for n in news] == [
+            ("To approve", "published"),
+        ]
+        # Members are only notified the first time
+        send_notification.assert_awaited_once()

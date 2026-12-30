@@ -568,6 +568,9 @@ async def confirm_event(
     if event is None:
         raise HTTPException(status_code=404)
 
+    # `event` will be changed by the update, as it is the same object in the session
+    was_approved = event.decision == Decision.approved
+
     await cruds_calendar.confirm_event(
         event_id=event_id,
         decision=decision,
@@ -575,12 +578,13 @@ async def confirm_event(
         settings=settings,
     )
 
-    if decision != Decision.approved:
-        await delete_event_feed_news(
-            event_id=event_id,
-            db=db,
-        )
-    else:
+    # An event may already have news, if it was approved before
+    await delete_event_feed_news(
+        event_id=event_id,
+        db=db,
+    )
+
+    if decision == Decision.approved:
         feed_module = "tickets" if event.ticket_event_id else utils_calendar.root
         feed_module_object_id = event.ticket_event_id or event.id
 
@@ -591,7 +595,7 @@ async def confirm_event(
             feed_module=feed_module,
             feed_module_object_id=feed_module_object_id,
         )
-        if event.notification:
+        if event.notification and not was_approved:
             association = await cruds_associations.get_association_by_id(
                 db=db,
                 association_id=event.association_id,
