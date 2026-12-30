@@ -590,7 +590,7 @@ async def activate_user(
     )
 
     # We fetch the user again to load its groups, including the membership created above
-    db_user = await cruds_users.get_user_by_id(db=db, user_id=confirmed_user.id)
+    db_user = await cruds_users.get_user_by_id_schema(db=db, user_id=confirmed_user.id)
     if db_user is None:
         raise ObjectExpectedInDbNotFoundError(
             object_name="CoreUser",
@@ -601,7 +601,9 @@ async def activate_user(
     topics = await get_user_notification_topics(
         token=schemas_auth.FunctionalTokenData(
             sub=confirmed_user.id,
-            group_ids=[],
+            group_ids=[unconfirmed_user.default_group_id]
+            if unconfirmed_user.default_group_id
+            else [],
             super_admin=confirmed_user.is_super_admin,
             account_type=confirmed_user.account_type,
             school_id=confirmed_user.school_id,
