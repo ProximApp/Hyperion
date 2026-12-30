@@ -12,6 +12,7 @@ from app.modules.sport_competition.utils.data_exporter.commons import (
     write_data_rows,
 )
 from app.types.exceptions import MissingDataError
+from app.utils.exports import create_excel_workbook
 
 hyperion_error_logger = logging.getLogger("hyperion.error")
 
@@ -247,7 +248,7 @@ def construct_school_quotas_excel(
         products,
     )
 
-    workbook = xlsxwriter.Workbook(export_io)
+    workbook = create_excel_workbook(export_io)
     formats = generate_format(workbook)
 
     write_to_excel(

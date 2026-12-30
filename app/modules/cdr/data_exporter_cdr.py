@@ -7,6 +7,7 @@ from xlsxwriter import format as xlsxwriter_format
 
 from app.core.users import models_users
 from app.modules.cdr import models_cdr
+from app.utils.exports import create_excel_workbook
 
 FormatStructure = dict[str, dict[str, xlsxwriter_format.Format]]
 
@@ -512,7 +513,7 @@ def construct_excel_from_users_purchases(
         col_idx,
     )
 
-    workbook = xlsxwriter.Workbook(export_io)
+    workbook = create_excel_workbook(export_io)
     formats = generate_format(workbook)
 
     write_to_excel(
