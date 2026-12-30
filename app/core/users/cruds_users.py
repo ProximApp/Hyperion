@@ -255,6 +255,19 @@ async def get_user_by_email(
     return result.scalars().first()
 
 
+async def get_user_id_by_email(
+    db: AsyncSession,
+    email: str,
+) -> str | None:
+    """
+    Return the id of the user with this email. Prefer it to `get_user_by_email` when only the id is needed.
+    """
+    result = await db.execute(
+        select(models_users.CoreUser.id).where(models_users.CoreUser.email == email),
+    )
+    return result.scalars().first()
+
+
 async def update_user(
     db: AsyncSession,
     user_id: str,

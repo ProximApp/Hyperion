@@ -26,7 +26,7 @@ from app.core.permissions.type_permissions import ModulePermissions
 from app.core.tickets import cruds_tickets, schemas_tickets, utils_tickets
 from app.core.tickets.factory_tickets import TicketsFactory
 from app.core.users import schemas_users
-from app.core.users.cruds_users import get_user_by_email
+from app.core.users.cruds_users import get_user_id_by_email
 from app.core.users.models_users import CoreUser
 from app.core.utils import security
 from app.core.utils.config import Settings
@@ -381,6 +381,9 @@ async def ticket_request_change_over(
     Give its ticket to another user. The other user will receive an email with a link to accept the transfer.
 
     Using this endpoint will invalidate existing transfer invitations.
+
+    The response is the same whether or not an account exists for this email: the user should not be able to know it.
+    For the same reason, this endpoint must not refuse a transfer because of who the receiver is.
     """
     ticket = await cruds_tickets.get_ticket_by_id(
         ticket_id=ticket_transfer.ticket_id,
@@ -409,14 +412,14 @@ async def ticket_request_change_over(
         db=db,
     )
 
-    receiver_user = await get_user_by_email(
+    receiver_user_id = await get_user_id_by_email(
         email=ticket_transfer.email,
         db=db,
     )
 
     token = security.generate_token()
 
-    if receiver_user is None:
+    if receiver_user_id is None:
         mail = mail_templates.get_mail_ticket_change_over_account_does_not_exist(
             event_name=event.name,
             giver_name=user.full_name,
@@ -427,7 +430,7 @@ async def ticket_request_change_over(
     else:
         await cruds_tickets.create_ticket_change_over_invitation(
             ticket_id=ticket.id,
-            new_user_id=receiver_user.id,
+            new_user_id=receiver_user_id,
             token=token,
             db=db,
         )

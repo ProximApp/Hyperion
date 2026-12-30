@@ -1376,6 +1376,101 @@ async def test_ticket_request_change_over_for_ticket_for_non_existing_user_email
     assert response.status_code == 204
 
 
+async def add_ticket(scanned: bool = False) -> models_tickets.Checkout:
+    ticket = models_tickets.Checkout(
+        id=uuid.uuid4(),
+        category_id=event_category.id,
+        session_id=event_session.id,
+        event_id=global_event.id,
+        user_id=user.id,
+        price=10,
+        scanned=scanned,
+        paid=True,
+        expiration=datetime.now(tz=UTC) + timedelta(hours=1),
+        answers=[],
+    )
+    await add_object_to_db(ticket)
+    return ticket
+
+
+async def get_invitation(
+    ticket_id: uuid.UUID,
+) -> models_tickets.TicketChangeOverInvitation | None:
+    async with get_TestingSessionLocal()() as db:
+        return await db.get(models_tickets.TicketChangeOverInvitation, ticket_id)
+
+
+async def get_ticket_owner(ticket_id: uuid.UUID) -> str | None:
+    async with get_TestingSessionLocal()() as db:
+        ticket = await cruds_tickets.get_ticket_by_id(ticket_id=ticket_id, db=db)
+        return ticket.user_id if ticket else None
+
+
+@pytest.mark.parametrize("email", ["", "not-an-email", "name@"])
+def test_ticket_request_change_over_with_invalid_email(email: str, client: TestClient):
+    response = client.post(
+        "/tickets/user/me/tickets/change-over/request",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={"ticket_id": str(ticket_for_user_with_answer.id), "email": email},
+    )
+    assert response.status_code == 422
+
+
+async def test_ticket_request_change_over_with_uppercase_email(client: TestClient):
+    receiver = await create_user_with_groups(
+        groups=[],
+        email="firstname.name@etu.ec-lyon.fr",
+    )
+    ticket = await add_ticket()
+
+    response = client.post(
+        "/tickets/user/me/tickets/change-over/request",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={"ticket_id": str(ticket.id), "email": " Firstname.Name@etu.ec-lyon.fr "},
+    )
+
+    assert response.status_code == 204
+    invitation = await get_invitation(ticket.id)
+    assert invitation is not None
+    assert invitation.new_user_id == receiver.id
+
+
+async def test_ticket_request_change_over_does_not_reveal_accounts(client: TestClient):
+    responses = []
+    for email in (
+        seller_can_manage_event_user.email,
+        user.email,
+        "non-existing@etu.ec-lyon.fr",
+    ):
+        ticket = await add_ticket()
+        await add_object_to_db(
+            models_tickets.TicketChangeOverInvitation(
+                ticket_id=ticket.id,
+                new_user_id=structure_manager_user.id,
+                token=f"previous_{ticket.id}",
+            ),
+        )
+
+        response = client.post(
+            "/tickets/user/me/tickets/change-over/request",
+            headers={"Authorization": f"Bearer {user_token}"},
+            json={"ticket_id": str(ticket.id), "email": email},
+        )
+
+        responses.append(
+            (response.status_code, response.content, response.headers.multi_items()),
+        )
+        # The previous invitation is always removed
+        accept_response = client.get(
+            f"/tickets/user/me/tickets/change-over/accept?token=previous_{ticket.id}",
+            follow_redirects=False,
+        )
+        assert "ticket_change_over_invalid" in accept_response.headers["location"]
+
+    assert responses[0][0] == 204
+    assert responses[0] == responses[1] == responses[2]
+
+
 async def test_ticket_request_change_over(
     client: TestClient,
     mocker: MockerFixture,
