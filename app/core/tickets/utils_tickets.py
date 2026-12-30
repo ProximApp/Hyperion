@@ -98,12 +98,12 @@ async def convert_to_event_admin(
                 start_datetime=session.start_datetime,
                 quota=session.quota,
                 disabled=session.disabled,
-                tickets_in_checkout=await cruds_tickets.count_valid_checkouts_by_event_id(
-                    event_id=event.id,
+                tickets_in_checkout=await cruds_tickets.count_valid_checkouts_by_session_id(
+                    session_id=session.id,
                     db=db,
                 ),
-                tickets_sold=await cruds_tickets.count_tickets_by_event_id(
-                    event_id=event.id,
+                tickets_sold=await cruds_tickets.count_tickets_by_session_id(
+                    session_id=session.id,
                     db=db,
                 ),
             )

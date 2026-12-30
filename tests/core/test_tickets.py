@@ -1468,6 +1468,47 @@ def test_get_event_admin(client: TestClient):
     assert event["tickets_in_checkout"] == 0
 
 
+async def test_get_event_admin_counts_the_tickets_of_each_session(client: TestClient):
+    event = await add_event()
+    for session, paid in (
+        (event.sessions[0], True),
+        (event.sessions[0], True),
+        (event.sessions[0], False),
+        (event.sessions[1], True),
+    ):
+        await add_object_to_db(
+            models_tickets.Checkout(
+                id=uuid.uuid4(),
+                category_id=event.categories[0].id,
+                session_id=session.id,
+                event_id=event.id,
+                user_id=user.id,
+                price=1000,
+                scanned=False,
+                paid=paid,
+                expiration=datetime.now(tz=UTC) + timedelta(hours=1),
+                answers=[],
+            ),
+        )
+
+    response = client.get(
+        f"/tickets/admin/events/{event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    counts = {
+        session["id"]: (session["tickets_sold"], session["tickets_in_checkout"])
+        for session in data["sessions"]
+    }
+    assert counts == {
+        str(event.sessions[0].id): (2, 1),
+        str(event.sessions[1].id): (1, 0),
+    }
+    assert (data["tickets_sold"], data["tickets_in_checkout"]) == (3, 1)
+
+
 # create_event
 
 
