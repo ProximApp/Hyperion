@@ -1,22 +1,25 @@
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest_asyncio
 from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
 
+from app import dependencies
 from app.core.associations.models_associations import CoreAssociation
 from app.core.feed import models_feed, types_feed
 from app.core.groups.groups_type import GroupType
 from app.core.memberships import models_memberships
 from app.core.mypayment import models_mypayment
 from app.core.mypayment.types_mypayment import WalletType
-from app.core.tickets import models_tickets, utils_tickets
+from app.core.tickets import cruds_tickets, models_tickets, utils_tickets
 from app.core.tickets.endpoints_tickets import TicketsPermissions
 from app.core.tickets.types_tickets import AnswerType
 from app.core.users import models_users
 from app.modules.calendar import models_calendar
 from app.modules.calendar.types_calendar import Decision
+from app.types.exceptions import HelloAssoUnavailableError
 from tests.commons import (
     add_object_to_db,
     create_api_access_token,
@@ -1031,6 +1034,67 @@ def test_create_checkout_for_free_event(client: TestClient):
     assert response.status_code == 201
     # Price of the event + price of the optionnal question
     assert response.json()["price"] == 0
+
+
+def checkout_payload(
+    category_id: uuid.UUID,
+    answers: list[dict[str, Any]] | None = None,
+    request_method: str = "transfer_request",
+) -> dict[str, Any]:
+    return {
+        "category_id": str(category_id),
+        "session_id": str(event_session.id),
+        "answers": answers or [],
+        "mypayment_request_method": request_method,
+        "mypayment_transfer_redirect_url": "http://localhost:3000/payment_callback",
+    }
+
+
+async def count_checkouts() -> int:
+    async with get_TestingSessionLocal()() as db:
+        return await cruds_tickets.count_valid_checkouts_and_tickets_by_event_id(
+            event_id=global_event.id,
+            db=db,
+        )
+
+
+async def test_create_checkout_with_unavailable_helloasso(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    mocker.patch(
+        "tests.commons.MockedPaymentTool.init_checkout",
+        side_effect=HelloAssoUnavailableError,
+    )
+    checkouts_before = await count_checkouts()
+
+    response = client.post(
+        f"/tickets/events/{global_event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json=checkout_payload(event_category.id),
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "HelloAsso is unavailable"}
+    assert await count_checkouts() == checkouts_before
+
+
+async def test_create_checkout_without_helloasso_configuration(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    mocker.patch.dict(dependencies.GLOBAL_STATE["checkout_tools"], clear=True)
+    checkouts_before = await count_checkouts()
+
+    response = client.post(
+        f"/tickets/events/{global_event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json=checkout_payload(event_category.id),
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "HelloAsso is unavailable"}
+    assert await count_checkouts() == checkouts_before
 
 
 def test_get_user_tickets(client: TestClient):

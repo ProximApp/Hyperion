@@ -46,6 +46,8 @@ from app.module import all_modules, module_list, permissions_list
 from app.types.exceptions import (
     ContentHTTPException,
     GoogleAPIInvalidCredentialsError,
+    HelloAssoUnavailableError,
+    PaymentToolCredentialsNotSetException,
 )
 from app.types.sqlalchemy import Base
 from app.utils import initialization
@@ -876,6 +878,18 @@ def get_application(settings: Settings, drop_db: bool = False) -> FastAPI:
             status_code=exc.status_code,
             content=jsonable_encoder(exc.content),
             headers=exc.headers,
+        )
+
+    @app.exception_handler(HelloAssoUnavailableError)
+    @app.exception_handler(PaymentToolCredentialsNotSetException)
+    async def helloasso_exception_handler(
+        request: Request,
+        exc: HelloAssoUnavailableError | PaymentToolCredentialsNotSetException,
+    ):
+        # The cause is logged where the exception is raised
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": "HelloAsso is unavailable"},
         )
 
     return app

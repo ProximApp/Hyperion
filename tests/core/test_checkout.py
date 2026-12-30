@@ -1,9 +1,14 @@
 import uuid
+from json import JSONDecodeError
 
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
-from helloasso_python.exceptions import UnauthorizedException
+from helloasso_python.exceptions import (
+    BadRequestException,
+    ServiceException,
+    UnauthorizedException,
+)
 from helloasso_python.models.hello_asso_api_v5_models_carts_init_checkout_body import (
     HelloAssoApiV5ModelsCartsInitCheckoutBody,
 )
@@ -11,13 +16,16 @@ from helloasso_python.models.hello_asso_api_v5_models_carts_init_checkout_respon
     HelloAssoApiV5ModelsCartsInitCheckoutResponse,
 )
 from pytest_mock import MockerFixture
+from requests.exceptions import ConnectionError as RequestsConnectionError
 from sqlalchemy.ext.asyncio import AsyncSession
+from urllib3.exceptions import ProtocolError
 
 from app.core.checkout import cruds_checkout, models_checkout, schemas_checkout
 from app.core.checkout.payment_tool import CheckoutTool
 from app.core.checkout.types_checkout import HelloAssoConfig, HelloAssoConfigName
 from app.core.schools import schemas_schools
 from app.core.users import schemas_users
+from app.types.exceptions import HelloAssoUnavailableError
 from app.types.module import Module
 from tests.commons import (
     MockedPaymentTool,
@@ -603,3 +611,98 @@ async def test_payment_tool_init_checkout_fail(
             )
 
     mocked_hyperion_security_logger.assert_called()
+
+
+# HelloAsso failures #
+
+
+def create_checkout_tool() -> CheckoutTool:
+    return CheckoutTool(
+        name=HelloAssoConfigName.MYPAYMENT,
+        config=HelloAssoConfig(
+            helloasso_client_id="clientid",
+            helloasso_client_secret="secret",
+            helloasso_slug="test",
+            redirection_uri="https://example.com",
+        ),
+        helloasso_api_base="example.com",
+    )
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        RequestsConnectionError(),
+        ValueError("Not a json"),
+        [{}],
+        [[]],
+    ],
+)
+def test_get_access_token_failure(answer, mocker: MockerFixture) -> None:
+    payment_tool = create_checkout_tool()
+    mocker.patch.object(
+        payment_tool._auth_client,  # noqa: SLF001
+        "fetch_token",
+        side_effect=answer,
+    )
+
+    with pytest.raises(HelloAssoUnavailableError) as error:
+        payment_tool.get_access_token()
+
+    assert error.value.__cause__ is not None
+    # A partial answer should not be used for the next request
+    assert not payment_tool.is_checkout_available()
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        ServiceException(status=500),
+        BadRequestException(status=400),
+        ProtocolError("Connection aborted"),
+        JSONDecodeError("Expecting value", "<html>", 0),
+        [HelloAssoApiV5ModelsCartsInitCheckoutResponse()],
+    ],
+)
+async def test_payment_tool_init_checkout_with_unavailable_helloasso(
+    answer,
+    mocker: MockerFixture,
+) -> None:
+    payment_tool = create_checkout_tool()
+    mocker.patch.object(payment_tool, "get_access_token", return_value="access_token")
+    mocker.patch(
+        "app.core.checkout.payment_tool.CheckoutApi",
+    ).return_value.organizations_organization_slug_checkout_intents_post.side_effect = (
+        answer
+    )
+
+    async with get_TestingSessionLocal()() as db:
+        with pytest.raises(HelloAssoUnavailableError) as error:
+            await payment_tool.init_checkout(
+                module="testtool",
+                checkout_amount=100,
+                checkout_name="test",
+                db=db,
+                payer_user=user_schema,
+            )
+
+    assert error.value.__cause__ is not None
+
+
+async def test_payment_tool_refund_checkout_with_unavailable_helloasso(
+    mocker: MockerFixture,
+) -> None:
+    payment_tool = create_checkout_tool()
+    mocker.patch.object(payment_tool, "get_access_token", return_value="access_token")
+    mocker.patch(
+        "app.core.checkout.payment_tool.PaiementsApi",
+    ).return_value.payments_payment_id_refund_post.side_effect = ServiceException(
+        status=500,
+    )
+
+    with pytest.raises(HelloAssoUnavailableError):
+        await payment_tool.refund_checkout(
+            checkout_id=uuid.uuid4(),
+            hello_asso_payment_id=1,
+            amount=100,
+        )

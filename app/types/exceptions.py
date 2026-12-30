@@ -81,6 +81,17 @@ class PaymentToolCredentialsNotSetException(Exception):
         super().__init__("HelloAsso API credentials are not set")
 
 
+class HelloAssoUnavailableError(Exception):
+    """
+    HelloAsso can not be reached, refused our request or gave an answer we can not read.
+
+    The original exception is available as `__cause__`.
+    """
+
+    def __init__(self):
+        super().__init__("HelloAsso is unavailable")
+
+
 class UnsetRedirectionUriError(Exception):
     def __init__(self):
         super().__init__("No redirection URI set in the PaymentTool configuration.")
