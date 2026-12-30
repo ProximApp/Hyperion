@@ -18,11 +18,12 @@ from helloasso_python.models.hello_asso_api_v5_models_carts_init_checkout_respon
 )
 from pytest_mock import MockerFixture
 from requests.exceptions import ConnectionError as RequestsConnectionError
+from requests.exceptions import ReadTimeout
 from sqlalchemy.ext.asyncio import AsyncSession
-from urllib3.exceptions import ProtocolError
+from urllib3.exceptions import ProtocolError, ReadTimeoutError
 
 from app.core.checkout import cruds_checkout, models_checkout, schemas_checkout
-from app.core.checkout.payment_tool import CheckoutTool
+from app.core.checkout.payment_tool import HELLOASSO_TIMEOUT, CheckoutTool
 from app.core.checkout.types_checkout import HelloAssoConfig, HelloAssoConfigName
 from app.core.schools import schemas_schools
 from app.core.users import schemas_users
@@ -510,6 +511,7 @@ async def test_payment_tool_init_checkout_with_one_failure(
     def init_a_checkout_side_effect(
         helloasso_slug: str,
         init_checkout_body: HelloAssoApiV5ModelsCartsInitCheckoutBody,
+        **kwargs,
     ):
         if init_checkout_body.payer is not None:
             raise UnauthorizedException
@@ -763,3 +765,41 @@ async def test_payment_tool_refund_checkout_with_unavailable_helloasso(
             hello_asso_payment_id=1,
             amount=100,
         )
+
+
+async def test_helloasso_requests_have_a_timeout(mocker: MockerFixture) -> None:
+    payment_tool = create_checkout_tool()
+    send = mocker.patch(
+        "requests.adapters.HTTPAdapter.send",
+        side_effect=ReadTimeout,
+    )
+
+    with pytest.raises(HelloAssoUnavailableError):
+        payment_tool.get_access_token()
+    assert send.call_args.kwargs["timeout"] == HELLOASSO_TIMEOUT
+
+    mocker.patch.object(payment_tool, "get_access_token", return_value="access_token")
+    request = mocker.patch(
+        "urllib3.PoolManager.request",
+        side_effect=ReadTimeoutError(None, "/", "Read timed out"),  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+    )
+
+    with pytest.raises(HelloAssoUnavailableError):
+        async with get_TestingSessionLocal()() as db:
+            await payment_tool.init_checkout(
+                module="testtool",
+                checkout_amount=100,
+                checkout_name="test",
+                db=db,
+            )
+    with pytest.raises(HelloAssoUnavailableError):
+        await payment_tool.refund_checkout(
+            checkout_id=uuid.uuid4(),
+            hello_asso_payment_id=1,
+            amount=100,
+        )
+
+    assert request.call_count == 2
+    for call in request.call_args_list:
+        timeout = call.kwargs["timeout"]
+        assert (timeout.connect_timeout, timeout.read_timeout) == HELLOASSO_TIMEOUT

@@ -44,6 +44,10 @@ if TYPE_CHECKING:
 
 hyperion_error_logger = logging.getLogger("hyperion.error")
 
+# Seconds to wait for HelloAsso to accept the connection, then to answer.
+# The calls are blocking: Hyperion can not answer to other requests in the meantime
+HELLOASSO_TIMEOUT = (3, 10)
+
 
 @contextmanager
 def convert_helloasso_errors() -> Generator[None]:
@@ -82,6 +86,7 @@ class CheckoutTool:
             client_id=config.helloasso_client_id,
             client_secret=config.helloasso_client_secret,
             token_endpoint=f"https://{helloasso_api_base}/oauth2/token",
+            default_timeout=HELLOASSO_TIMEOUT,
         )
         self._helloasso_slug = config.helloasso_slug
         self._redirection_uri = config.redirection_uri
@@ -144,7 +149,8 @@ class CheckoutTool:
         return Configuration(
             host="https://" + self._helloasso_api_base + "/v5",
             access_token=access_token,
-            retries=3,
+            # Each try may wait for the whole timeout
+            retries=1,
         )
 
     def is_checkout_available(self) -> bool:
@@ -237,6 +243,7 @@ class CheckoutTool:
                     response = checkout_api.organizations_organization_slug_checkout_intents_post(
                         self._helloasso_slug,
                         init_checkout_body,
+                        _request_timeout=HELLOASSO_TIMEOUT,
                     )
                 except UnauthorizedException, BadRequestException:
                     # We know that HelloAsso may refuse some payer infos, like using the firstname "test"
@@ -267,6 +274,7 @@ class CheckoutTool:
                         response = checkout_api.organizations_organization_slug_checkout_intents_post(
                             self._helloasso_slug,
                             init_checkout_body,
+                            _request_timeout=HELLOASSO_TIMEOUT,
                         )
                     except UnauthorizedException, BadRequestException:
                         # HelloAsso refused our request again. They are available, the error comes from our side
@@ -357,6 +365,7 @@ class CheckoutTool:
                     payment_id=hello_asso_payment_id,
                     send_refund_mail=True,
                     amount=amount,
+                    _request_timeout=HELLOASSO_TIMEOUT,
                 )
             except Exception:
                 hyperion_error_logger.exception(
