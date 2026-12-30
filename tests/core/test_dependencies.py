@@ -6,8 +6,8 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
 
-import app.core.auth.cruds_auth
-from app import dependencies
+import app.core.permissions
+import app.core.permissions.cruds_permissions
 from app.core.auth.dependencies_auth import is_user_token
 from app.core.auth.schemas_auth import FunctionalTokenData
 from app.core.groups import models_groups
@@ -19,6 +19,7 @@ from app.core.permissions.cruds_permissions import (
 )
 from app.core.users import models_users
 from app.core.utils.config import Settings
+from app.dependencies import get_redis_client
 from tests import commons
 from tests.commons import (
     create_groups_with_permissions,
@@ -289,58 +290,76 @@ def test_exclude_access_on_external(
         )(user_external)
 
 
-async def test_permission_caching(client: TestClient, mocker: MockerFixture) -> None:
+def test_permission_caching(
+    client: TestClient,
+    mocker: MockerFixture,
+) -> None:
+    initial_value = commons.SETTINGS.ENABLE_REDIS_CACHE
 
-    initial_ENABLE_REDIS_CACHE = commons.SETTINGS.ENABLE_REDIS_CACHE
-    commons.SETTINGS.ENABLE_REDIS_CACHE = True
+    try:
+        commons.SETTINGS.ENABLE_REDIS_CACHE = True
 
-    redis_client = dependencies.GLOBAL_STATE["redis_client"]
-    if redis_client is None:
-        pytest.fail("No Redis available for this test")
-    spy_get = mocker.spy(redis_client, "get")
-    spy_set = mocker.spy(redis_client, "set")
-    spy_cruds = mocker.spy(
-        app.core.auth.cruds_auth,
-        "get_permissions_by_permission_name",
-    )
-    key = f"core:permissions:{MyPaymentPermissions.access_payment}"
+        redis_client = get_redis_client()
+        if redis_client is None:
+            pytest.fail("No Redis available for this test")
 
-    redis_client.delete(key)
-
-    async with get_TestingSessionLocal()() as db:
-        group_ids, account_types = await get_cached_permission_requirements(
-            MyPaymentPermissions.access_payment,
-            db,
-            commons.SETTINGS,
-            redis_client,
+        spy_get = mocker.spy(redis_client, "get")
+        spy_set = mocker.spy(redis_client, "set")
+        spy_cruds = mocker.spy(
+            app.core.permissions.cruds_permissions,
+            "get_permissions_by_permission_name",
         )
-    spy_get.assert_called_once_with(key)
-    spy_cruds.assert_called_once_with(
-        db,
-        MyPaymentPermissions.access_payment,
-    )
-    spy_set.assert_called_once_with(
-        key,
-        json.dumps(
-            {
-                "groups": group_ids,
-                "account_types": [account_type.value for account_type in account_types],
-            },
-        ),
-        ex=PERMISSION_CACHE_TTL,
-    )
-    spy_get.reset_mock()
-    spy_cruds.reset_mock()
-    spy_set.reset_mock()
-    async with get_TestingSessionLocal()() as db:
-        group_ids, account_types = await get_cached_permission_requirements(
-            MyPaymentPermissions.access_payment,
-            db,
-            commons.SETTINGS,
-            redis_client,
-        )
-    spy_get.assert_called_once_with(key)
-    spy_cruds.assert_not_called()
-    spy_set.assert_not_called()
 
-    commons.SETTINGS.ENABLE_REDIS_CACHE = initial_ENABLE_REDIS_CACHE
+        key = f"core:permissions:{MyPaymentPermissions.access_payment}"
+
+        async def run_test() -> None:
+            await redis_client.delete(key)
+
+            async with get_TestingSessionLocal()() as db:
+                group_ids, account_types = await get_cached_permission_requirements(
+                    MyPaymentPermissions.access_payment,
+                    db,
+                    commons.SETTINGS,
+                    redis_client,
+                )
+
+            spy_get.assert_called_once_with(key)
+            spy_cruds.assert_called_once_with(
+                db,
+                MyPaymentPermissions.access_payment,
+            )
+            spy_set.assert_called_once_with(
+                key,
+                json.dumps(
+                    {
+                        "groups": group_ids,
+                        "account_types": [
+                            account_type.value for account_type in account_types
+                        ],
+                    },
+                ),
+                ex=PERMISSION_CACHE_TTL,
+            )
+
+            spy_get.reset_mock()
+            spy_cruds.reset_mock()
+            spy_set.reset_mock()
+
+            async with get_TestingSessionLocal()() as db:
+                await get_cached_permission_requirements(
+                    MyPaymentPermissions.access_payment,
+                    db,
+                    commons.SETTINGS,
+                    redis_client,
+                )
+
+            spy_get.assert_called_once_with(key)
+            spy_cruds.assert_not_called()
+            spy_set.assert_not_called()
+
+        if client.portal is None:
+            pytest.fail("Client portal is None, it should not be")
+        client.portal.call(run_test)
+
+    finally:
+        commons.SETTINGS.ENABLE_REDIS_CACHE = initial_value
