@@ -12,8 +12,8 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import get_token_data
 from app.core.utils.config import Settings
+from app.utils.auth.auth_utils import get_token_data
 
 
 class HyperionWebsocketsRoom(StrEnum):
@@ -281,9 +281,17 @@ class WebsocketConnectionManager:
                 settings=settings,
                 token=token,
                 request_id="websocket",
+            )
+            token = schemas_auth.FunctionalTokenData(
+                sub=token_data.sub,
+                group_ids=token_data.group_ids,
+                account_type=token_data.account_type,
+                school_id=token_data.school_id,
+                super_admin=token_data.super_admin,
+                settings=settings,
                 redis_client=redis_client,
             )
-            if not await is_user_token_allowed(token_data, db):
+            if not await is_user_token_allowed(token, db):
                 raise PermissionError  # noqa: TRY301
         except WebSocketDisconnect:
             # we cannot send data over a websocket if it has already been closed

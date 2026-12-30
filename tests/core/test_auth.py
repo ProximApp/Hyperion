@@ -181,7 +181,7 @@ def test_simple_token(client: TestClient):
 
     # The given token should not allow to access API endpoints
     response = client.get(
-        "/users/",
+        "/users",
         headers={
             "Authorization": f"Bearer {json['access_token']}",
         },

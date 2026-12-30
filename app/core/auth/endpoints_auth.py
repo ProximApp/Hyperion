@@ -96,7 +96,14 @@ async def login_for_access_token(
         )
     # We put the user id in the subject field of the token.
     # The subject `sub` is a JWT registered claim name, see https://datatracker.ietf.org/doc/html/rfc7519#section-4.1
-    data = schemas_auth.SimpleTokenData(sub=user.id, scopes=ScopeType.auth)
+    data = schemas_auth.TokenData(
+        sub=user.id,
+        scopes=ScopeType.auth,
+        account_type=user.account_type,
+        group_ids=user.group_ids,
+        super_admin=user.is_super_admin,
+        school_id=user.school_id,
+    )
     access_token = create_access_token(
         settings=settings,
         data=data,
