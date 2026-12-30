@@ -27,23 +27,23 @@ def profile(
 
     def decorator(func: Callable[P, R]) -> Callable[P, R]:
         tracer = trace.get_tracer("hyperion")
-        span_name = name or getattr(func, "__qualname__", func.__name__)  # ty: ignore[missing-attribute]
+        span_name = name or getattr(func, "__qualname__", func.__name__)  # ty: ignore[unresolved-attribute]
 
         if iscoroutinefunction(func):
 
             @wraps(func)
             async def async_wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
                 if not profiling_enabled.get():
-                    return await func(*args, **kwargs)  # ty: ignore[unsound-return]
+                    return await func(*args, **kwargs)  # ty: ignore[unsound-return-statement]
 
                 with tracer.start_as_current_span(
                     span_name,
                     record_exception=True,
                     set_status_on_exception=True,
                 ):
-                    return await func(*args, **kwargs)  # ty: ignore[unsound-return]
+                    return await func(*args, **kwargs)  # ty: ignore[unsound-return-statement]
 
-            return async_wrapper  # ty: ignore[invalid-explicit-return]
+            return async_wrapper  # ty: ignore[invalid-return-type]
 
         @wraps(func)
         def sync_wrapper(*args: P.args, **kwargs: P.kwargs) -> R:

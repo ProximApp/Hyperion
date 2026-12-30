@@ -786,7 +786,6 @@ def get_application(settings: Settings, drop_db: bool = False) -> FastAPI:
     )
 
     @app.middleware("http")
-    @profile("logging_middleware")
     async def logging_middleware(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
