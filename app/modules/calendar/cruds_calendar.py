@@ -79,6 +79,7 @@ async def edit_event(
     event: schemas_calendar.EventEdit,
     decision: Decision,
     db: AsyncSession,
+    settings: Settings,
 ):
     await db.execute(
         update(models_calendar.Event)
@@ -89,6 +90,8 @@ async def edit_event(
         ),
     )
     await db.flush()
+    events = await get_all_events(db)
+    await create_icalendar_file(events, settings=settings)
 
 
 async def delete_event(

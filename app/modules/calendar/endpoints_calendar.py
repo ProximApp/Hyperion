@@ -427,6 +427,7 @@ async def edit_event(
     user: models_users.CoreUser = Depends(
         is_user_allowed_to([CalendarPermissions.access_calendar]),
     ),
+    settings: Settings = Depends(get_settings),
     notification_tool: NotificationTool = Depends(get_notification_tool),
 ):
     """
@@ -496,25 +497,22 @@ async def edit_event(
         event=event_edit,
         decision=new_decision,
         db=db,
+        settings=settings,
     )
     event_db = await cruds_calendar.get_event(db=db, event_id=event_id)
     if event_db is None:
         raise NewlyAddedObjectInDbNotFoundError("event")
 
-    if old_event.decision != Decision.pending and not has_user_calendar_admin_access:
+    # The update also changed `old_event`, which is the same object in the session:
+    # we need to use `new_decision` here
+    if new_decision != Decision.approved:
         # We want to remove the feed related news if the event was previously approved
-        news = await utils_feed.get_news_by_news_related_module_root_and_news_related_module_object_id(
-            news_related_module_root=module.root,
-            news_related_module_object_id=event_id,
+        await delete_event_feed_news(
+            event_id=event_id,
             db=db,
         )
-        if news is not None:
-            await delete_event_feed_news(
-                news_id=news.id,
-                db=db,
-            )
     else:
-        # If we approve the event directly, we want to update the feed news
+        # If the event stays approved, we want to update the feed news
 
         new_feed_module = "tickets" if event_db.ticket_event_id else utils_calendar.root
         new_feed_module_object_id = event_db.ticket_event_id or event_id
@@ -671,16 +669,10 @@ async def delete_event(
             db=db,
             settings=settings,
         )
-        news = await utils_feed.get_news_by_news_related_module_root_and_news_related_module_object_id(
-            news_related_module_root=utils_calendar.root,
-            news_related_module_object_id=event_id,
+        await delete_event_feed_news(
+            event_id=event_id,
             db=db,
         )
-        if news is not None:
-            await utils_feed.delete_feed_news(
-                news_id=news.id,
-                db=db,
-            )
 
         await delete_file_from_data(
             directory="event",

@@ -159,18 +159,20 @@ async def update_news_module_and_object_id(
 
 
 async def delete_feed_news(
-    news_id: uuid.UUID,
+    news_related_module_root: str,
+    news_related_module_object_id: uuid.UUID,
     db: AsyncSession,
 ):
     """
-    Delete a news in the feed
+    Delete all the news of the feed related to an object
 
-    module: identifier of the module that created the news, may be used to open the right page in the app
-    module_object_id: identifier of the object that is linked to the news in the module, may be used to open the right page in the app
+    news_related_module_root: root of the module that created the news
+    news_related_module_object_id: identifier of the object the news was created for
     """
 
-    await cruds_feed.delete_news_by_id(
-        news_id=news_id,
+    await cruds_feed.delete_news_by_news_related_module_root_and_news_related_module_object_id(
+        news_related_module_root=news_related_module_root,
+        news_related_module_object_id=news_related_module_object_id,
         db=db,
     )
 

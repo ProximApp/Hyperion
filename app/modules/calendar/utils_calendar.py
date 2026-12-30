@@ -76,14 +76,15 @@ async def edit_event_feed_news(
 
 
 async def delete_event_feed_news(
-    news_id: UUID,
+    event_id: UUID,
     db: AsyncSession,
 ):
     """
-    module: could be "event" or "ticket"
+    Delete all the news related to the event, even if it is linked to a ticket event
     """
     await delete_feed_news(
-        news_id=news_id,
+        news_related_module_root=root,
+        news_related_module_object_id=event_id,
         db=db,
     )
 

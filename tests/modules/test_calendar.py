@@ -2,10 +2,14 @@ import datetime as dt
 import uuid
 from pathlib import Path
 
+import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
 
 from app.core.associations import models_associations
+from app.core.feed import models_feed
+from app.core.feed.permissions_feed import FeedPermissions
+from app.core.feed.types_feed import NewsStatus
 from app.core.groups import models_groups
 from app.core.mypayment import models_mypayment
 from app.core.mypayment.types_mypayment import WalletType
@@ -48,7 +52,11 @@ ticket_event: models_tickets.TicketEvent
 async def init_objects() -> None:
     global admin_group, group_amap
     admin_group = await create_groups_with_permissions(
-        [CalendarPermissions.manage_events, CalendarPermissions.create_ical],
+        [
+            CalendarPermissions.manage_events,
+            CalendarPermissions.create_ical,
+            FeedPermissions.manage_feed,
+        ],
         "calendar_manager",
     )
     group_amap = await create_groups_with_permissions(
@@ -601,3 +609,124 @@ def test_get_ical_invalid_secret(client: TestClient) -> None:
         headers={"Authorization": f"Bearer {token_amap}"},
     )
     assert response.status_code == 403
+
+
+async def add_event_with_news(
+    name: str,
+    decision: Decision = Decision.approved,
+    news_count: int = 1,
+    notification: bool = False,
+) -> uuid.UUID:
+    """Create an event and its published feed news. More than one news is a duplicate."""
+    event_id = uuid.uuid4()
+    start = dt.datetime.fromisoformat("2022-09-22T20:00:00Z")
+    end = dt.datetime.fromisoformat("2022-09-22T23:00:00Z")
+    await add_object_to_db(
+        models_calendar.Event(
+            id=event_id,
+            name=name,
+            association_id=association.id,
+            applicant_id=calendar_user_admin.id,
+            start=start,
+            end=end,
+            all_day=False,
+            location="Skylab",
+            description=None,
+            decision=decision,
+            recurrence_rule=None,
+            ticket_url_opening=None,
+            ticket_url=None,
+            notification=notification,
+            ticket_event_id=None,
+        ),
+    )
+    for _ in range(news_count):
+        await add_object_to_db(
+            models_feed.News(
+                id=uuid.uuid4(),
+                title=name,
+                start=start,
+                end=end,
+                entity=association.name,
+                location="Skylab",
+                news_related_module_root="event",
+                news_related_module_object_id=event_id,
+                action_start=None,
+                module="event",
+                module_object_id=event_id,
+                image_directory="event",
+                image_id=event_id,
+                status=NewsStatus.PUBLISHED,
+            ),
+        )
+    return event_id
+
+
+def get_event_news(client: TestClient, event_id: uuid.UUID) -> list[dict]:
+    response = client.get(
+        "/feed/admin/news",
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+    assert response.status_code == 200
+    return [
+        news for news in response.json() if news["module_object_id"] == str(event_id)
+    ]
+
+
+def get_ical_content(client: TestClient) -> str:
+    response = client.get(f"/calendar/ical?secret={simple_user_ical_secret}")
+    assert response.status_code == 200
+    return response.text
+
+
+@pytest.mark.parametrize("news_count", [1, 2])
+async def test_edit_approved_event_as_member_removes_it_from_the_feed(
+    client: TestClient,
+    news_count: int,
+) -> None:
+    event_id = await add_event_with_news("Approved", news_count=news_count)
+
+    response = client.patch(
+        f"/calendar/events/{event_id}",
+        json={"name": f"Not reviewed {news_count}"},
+        headers={"Authorization": f"Bearer {token_amap}"},
+    )
+    assert response.status_code == 204
+
+    response = client.get(
+        f"/calendar/events/{event_id}",
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+    assert response.json()["decision"] == "pending"
+    assert get_event_news(client, event_id) == []
+    assert str(event_id) not in get_ical_content(client)
+
+
+async def test_edit_approved_event_as_manager_updates_the_feed(
+    client: TestClient,
+) -> None:
+    event_id = await add_event_with_news("Approved")
+
+    response = client.patch(
+        f"/calendar/events/{event_id}",
+        json={"name": "Edited by a manager"},
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+    assert response.status_code == 204
+
+    news = get_event_news(client, event_id)
+    assert [(n["title"], n["status"]) for n in news] == [
+        ("Edited by a manager", "published"),
+    ]
+    assert "Edited by a manager" in get_ical_content(client)
+
+
+async def test_delete_event_removes_all_its_news(client: TestClient) -> None:
+    event_id = await add_event_with_news("To delete", news_count=2)
+
+    response = client.delete(
+        f"/calendar/events/{event_id}",
+        headers={"Authorization": f"Bearer {token_admin}"},
+    )
+    assert response.status_code == 204
+    assert get_event_news(client, event_id) == []

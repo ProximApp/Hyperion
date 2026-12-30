@@ -119,13 +119,16 @@ async def change_news_status_by_id(
     )
 
 
-async def delete_news_by_id(
-    news_id: UUID,
+async def delete_news_by_news_related_module_root_and_news_related_module_object_id(
+    news_related_module_root: str,
+    news_related_module_object_id: UUID,
     db: AsyncSession,
 ) -> None:
     await db.execute(
         delete(models_feed.News).where(
-            models_feed.News.id == news_id,
+            models_feed.News.news_related_module_root == news_related_module_root,
+            models_feed.News.news_related_module_object_id
+            == news_related_module_object_id,
         ),
     )
 
