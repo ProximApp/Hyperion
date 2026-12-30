@@ -217,7 +217,9 @@ async def check_answer_validity_and_calculate_price(
                 f"Answer type for question with id {answer.question_id} should be {question.answer_type.value}",
             )
 
-        if question.price is not None:
+        # A price is for the option the question offers, which is refused by answering no
+        is_option_refused = answer.answer.answer is False
+        if question.price is not None and not is_option_refused:
             price += question.price
 
     if len(required_questions_ids) > 0:

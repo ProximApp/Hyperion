@@ -2,6 +2,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
@@ -1185,6 +1186,77 @@ async def test_create_checkout_with_disabled_required_question(client: TestClien
 
     assert response.status_code == 201
     assert response.json()["price"] == 1000
+
+
+@pytest.mark.parametrize(
+    ("answer_type", "answer", "expected_price"),
+    [
+        (AnswerType.BOOLEAN, True, 1150),
+        (AnswerType.BOOLEAN, False, 1000),
+        (AnswerType.NUMBER, 3, 1150),
+        (AnswerType.NUMBER, 0, 1150),
+        (AnswerType.TEXT, "False", 1150),
+    ],
+)
+async def test_create_checkout_price_with_answer(
+    answer_type: AnswerType,
+    answer: str | int | bool,
+    expected_price: int,
+    client: TestClient,
+):
+    event = await add_event(questions=[(answer_type, 150, True, False)])
+
+    response = client.post(
+        f"/tickets/events/{event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={
+            **checkout_payload(
+                event.categories[0].id,
+                answers=[
+                    {
+                        "question_id": str(event.questions[0].id),
+                        "answer": {"answer_type": answer_type, "answer": answer},
+                    },
+                ],
+            ),
+            "session_id": str(event.sessions[0].id),
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["price"] == expected_price
+
+
+async def test_create_free_checkout_when_refusing_a_paid_option(client: TestClient):
+    event = await add_event(
+        category_price=0,
+        questions=[(AnswerType.BOOLEAN, 150, True, False)],
+    )
+
+    response = client.post(
+        f"/tickets/events/{event.id}/checkout",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={
+            **checkout_payload(
+                event.categories[0].id,
+                answers=[
+                    {"question_id": str(event.questions[0].id), "answer": False},
+                ],
+            ),
+            "session_id": str(event.sessions[0].id),
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["price"] == 0
+    assert response.json()["payment_url"] is None
+
+    tickets = client.get(
+        "/tickets/user/me/tickets",
+        headers={"Authorization": f"Bearer {user_token}"},
+    ).json()
+    ticket = next(t for t in tickets if t["event_id"] == str(event.id))
+    assert ticket["answers"][0]["answer"]["answer"] is False
 
 
 def test_create_free_checkout_without_helloasso_configuration(
