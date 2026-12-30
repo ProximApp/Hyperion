@@ -607,7 +607,7 @@ async def ticket_accept_change_over(
     message = Message(
         title="🎟️ Transfert de ticket accepté",
         content=f"La demande de transfert de ticket pour l'événement {event.name} a été acceptée",
-        action_module="loan",
+        action_module=core_module.root,
     )
     await notification_tool.send_notification_to_user(
         user_id=previous_user_id,
@@ -617,7 +617,7 @@ async def ticket_accept_change_over(
     message = Message(
         title="🎟️ Ticket transféré",
         content=f"Tu viens d'accepter un ticket pour l'événement {event.name}",
-        action_module="loan",
+        action_module=core_module.root,
     )
     await notification_tool.send_notification_to_user(
         user_id=invitation.new_user_id,

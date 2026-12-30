@@ -1538,6 +1538,8 @@ async def test_ticket_request_change_over(
         )
     # The previous and the new owner
     assert send_notification_patch.call_count == 2
+    for call in send_notification_patch.call_args_list:
+        assert call.kwargs["message"].action_module == "tickets"
 
     response = client.get(accept_url, follow_redirects=False)
     assert response.status_code == 307
