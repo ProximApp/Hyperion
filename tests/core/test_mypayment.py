@@ -1583,6 +1583,27 @@ async def test_update_store(client: TestClient):
     assert response.status_code == 204
 
 
+async def test_update_store_with_name_already_used(client: TestClient):
+    response = client.patch(
+        f"/mypayment/stores/{store2.id}",
+        headers={"Authorization": f"Bearer {structure_manager_user_token}"},
+        json={"name": store.name},
+    )
+    assert response.status_code == 400
+    assert (
+        response.json()["detail"]
+        == "Store with this name already exists in this structure"
+    )
+
+    # Clients send the name even if it did not change
+    response = client.patch(
+        f"/mypayment/stores/{store2.id}",
+        headers={"Authorization": f"Bearer {structure_manager_user_token}"},
+        json={"name": store2.name},
+    )
+    assert response.status_code == 204
+
+
 async def test_update_store_with_non_existing_association(client: TestClient):
     response = client.patch(
         f"/mypayment/stores/{store2.id}",

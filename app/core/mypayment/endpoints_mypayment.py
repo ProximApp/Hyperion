@@ -977,6 +977,17 @@ async def update_store(
             detail="User is not the manager for this structure",
         )
 
+    if store_update.name is not None and store_update.name != store.name:
+        existing_store_with_name = await cruds_mypayment.get_store_by_name(
+            name=store_update.name,
+            db=db,
+        )
+        if existing_store_with_name is not None:
+            raise HTTPException(
+                status_code=400,
+                detail="Store with this name already exists in this structure",
+            )
+
     if store_update.association_id is not None:
         association = await cruds_associations.get_association_by_id(
             db=db,
