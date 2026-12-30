@@ -14,6 +14,7 @@ from fastapi import (
     Response,
 )
 from fastapi.responses import FileResponse, RedirectResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.feed import schemas_feed, utils_feed
@@ -724,10 +725,21 @@ async def delete_event(
             "Cannot delete event linked to the feed",
         )
 
-    await cruds_tickets.delete_event(
-        event_id=event_id,
-        db=db,
-    )
+    try:
+        # We commit the session when raising an HTTPException,
+        # the savepoint cancels the whole deletion
+        async with db.begin_nested():
+            await cruds_tickets.delete_event(
+                event_id=event_id,
+                db=db,
+            )
+    except IntegrityError as error:
+        # The event may be linked to an object that is not in the feed,
+        # like a calendar event waiting for approval
+        raise HTTPException(
+            400,
+            "Cannot delete event linked to another object",
+        ) from error
 
 
 @router.post(
