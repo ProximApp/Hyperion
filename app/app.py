@@ -53,7 +53,6 @@ from app.types.sqlalchemy import Base
 from app.utils import initialization
 from app.utils.auth.providers import AuthPermissions
 from app.utils.communication.notifications import NotificationManager
-from app.utils.profiling.profiler import profile
 from app.utils.profiling.telemetry_configuration import configure_telemetry
 from app.utils.redis import limiter
 from app.utils.state import LifespanState
