@@ -8,15 +8,11 @@ from app.core.auth import schemas_auth
 from app.core.auth.dependencies_auth import is_user_token_allowed_to
 from app.core.groups.groups_type import AccountType
 from app.core.permissions.type_permissions import ModulePermissions
-from app.core.users import models_users
+from app.core.users import schemas_users
 from app.core.users.dependencies_users import get_request_user
 from app.core.users.utils_users import user_simple_model_to_schema
 from app.dependencies import get_db
-from app.modules.flappybird import (
-    cruds_flappybird,
-    models_flappybird,
-    schemas_flappybird,
-)
+from app.modules.flappybird import cruds_flappybird, schemas_flappybird
 from app.types.module import Module
 
 
@@ -100,7 +96,7 @@ async def create_flappybird_score(
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to([FlappyBirdPermissions.access_flappybird]),
     ),
-    user: models_users.CoreUser = Depends(get_request_user()),
+    user: schemas_users.CoreUser = Depends(get_request_user()),
     db: AsyncSession = Depends(get_db),
 ):
     # Currently, flappybird_score is a schema instance
@@ -111,11 +107,12 @@ async def create_flappybird_score(
     # And get the current date and time
     creation_time = datetime.now(UTC)
 
-    db_flappybird_best_score = models_flappybird.FlappyBirdBestScore(
+    db_flappybird_best_score = schemas_flappybird.FlappyBirdScoreInDB(
         id=score_id,
         user_id=token.user_id,
         value=flappybird_score.value,
         creation_time=creation_time,
+        user=user,
     )
     personal_best = await cruds_flappybird.get_flappybird_personal_best_by_user_id(
         user_id=token.user_id,
@@ -133,7 +130,6 @@ async def create_flappybird_score(
             db=db,
         )
 
-    db_flappybird_best_score.user = user
     return db_flappybird_best_score
 
 

@@ -34,6 +34,7 @@ def user_model_to_schema(
         floor=model.floor,
         phone=model.phone,
         created_on=model.created_on,
+        is_super_admin=model.is_super_admin,
         groups=[
             schemas_groups.CoreGroupSimple(id=group.id, name=group.name)
             for group in model.groups
