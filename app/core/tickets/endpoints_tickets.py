@@ -11,9 +11,10 @@ from fastapi import (
     BackgroundTasks,
     Depends,
     HTTPException,
+    Request,
     Response,
 )
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,6 +47,7 @@ from app.types.upload import FILE_RESPONSE
 from app.utils.communication.notifications import NotificationTool
 from app.utils.exports import escape_csv_formula
 from app.utils.mail.mailworker import send_email
+from app.utils.tools import templates
 
 router = APIRouter(tags=["Tickets"])
 
@@ -462,9 +464,87 @@ async def ticket_request_change_over(
         )
 
 
+def get_change_over_message_response(
+    message_type: calypsso.TypeMessage,
+    settings: Settings,
+    status_code: int,
+) -> RedirectResponse:
+    return RedirectResponse(
+        url=settings.CLIENT_URL
+        + calypsso.get_message_relative_url(message_type=message_type),
+        status_code=status_code,
+    )
+
+
 @router.get(
     "/tickets/user/me/tickets/change-over/accept",
-    status_code=307,
+    response_class=HTMLResponse,
+    status_code=200,
+)
+async def get_ticket_change_over_confirmation(
+    request: Request,
+    token: str,
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    """
+    Return a page asking the user to confirm that they accept a ticket transfer.
+
+    This endpoint must not accept the transfer: the link is sent by email, and may be opened by a mail scanner.
+    """
+    invitation = await cruds_tickets.get_ticket_change_over_invitation_by_token(
+        token=token,
+        db=db,
+    )
+    if invitation is None:
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_invalid,
+            settings=settings,
+            status_code=307,
+        )
+
+    ticket = await cruds_tickets.get_ticket_by_id(
+        ticket_id=invitation.ticket_id,
+        db=db,
+    )
+    if ticket is None:
+        raise ObjectExpectedInDbNotFoundError("ticket", invitation.ticket_id)
+    if ticket.user_id == invitation.new_user_id:
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_success,
+            settings=settings,
+            status_code=307,
+        )
+    if ticket.scanned:
+        # The ticket was used after the invitation was sent
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_invalid,
+            settings=settings,
+            status_code=307,
+        )
+
+    event = await cruds_tickets.get_event_simple_by_id(
+        event_id=ticket.event_id,
+        db=db,
+    )
+    if event is None:
+        raise ObjectExpectedInDbNotFoundError("event", ticket.event_id)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="ticket_change_over_confirmation.html",
+        context={
+            "application_name": settings.school.application_name,
+            "event_name": event.name,
+        },
+        # The url contains the token
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
+@router.post(
+    "/tickets/user/me/tickets/change-over/accept",
+    status_code=303,
 )
 async def ticket_accept_change_over(
     token: str,
@@ -481,11 +561,10 @@ async def ticket_accept_change_over(
     )
 
     if invitation is None:
-        return RedirectResponse(
-            url=settings.CLIENT_URL
-            + calypsso.get_message_relative_url(
-                message_type=calypsso.TypeMessage.ticket_change_over_invalid,
-            ),
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_invalid,
+            settings=settings,
+            status_code=303,
         )
 
     ticket = await cruds_tickets.get_ticket_by_id(
@@ -494,13 +573,19 @@ async def ticket_accept_change_over(
     )
     if ticket is None:
         raise ObjectExpectedInDbNotFoundError("ticket", invitation.ticket_id)
+    if ticket.user_id == invitation.new_user_id:
+        # The transfer was already accepted, the button may have been clicked twice
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_success,
+            settings=settings,
+            status_code=303,
+        )
     if ticket.scanned:
         # The ticket was used after the invitation was sent
-        return RedirectResponse(
-            url=settings.CLIENT_URL
-            + calypsso.get_message_relative_url(
-                message_type=calypsso.TypeMessage.ticket_change_over_invalid,
-            ),
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_invalid,
+            settings=settings,
+            status_code=303,
         )
     event = await cruds_tickets.get_event_simple_by_id(
         event_id=ticket.event_id,
@@ -511,21 +596,32 @@ async def ticket_accept_change_over(
 
     previous_user_id = ticket.user_id
 
-    await cruds_tickets.delete_ticket_change_over_invitation(
+    # We keep the invitation, to be able to answer that the transfer was accepted if the user clicks twice.
+    # It will be deleted if the new owner asks for another transfer.
+    was_transferred = await cruds_tickets.change_ticket_owner(
         ticket_id=invitation.ticket_id,
+        previous_user_id=previous_user_id,
+        new_user_id=invitation.new_user_id,
         db=db,
     )
-
-    await cruds_tickets.change_ticket_owner(
+    if not was_transferred:
+        # Both clicks were handled at the same time, the other one sends the notifications
+        return get_change_over_message_response(
+            message_type=calypsso.TypeMessage.ticket_change_over_success,
+            settings=settings,
+            status_code=303,
+        )
+    # The previous owner may have asked for another transfer in the meantime
+    await cruds_tickets.delete_replaced_ticket_change_over_invitation(
         ticket_id=invitation.ticket_id,
-        new_user_id=invitation.new_user_id,
+        accepted_token=token,
         db=db,
     )
 
     message = Message(
         title="🎟️ Transfert de ticket accepté",
         content=f"La demande de transfert de ticket pour l'événement {event.name} a été acceptée",
-        action_module="loan",
+        action_module=core_module.root,
     )
     await notification_tool.send_notification_to_user(
         user_id=previous_user_id,
@@ -535,18 +631,17 @@ async def ticket_accept_change_over(
     message = Message(
         title="🎟️ Ticket transféré",
         content=f"Tu viens d'accepter un ticket pour l'événement {event.name}",
-        action_module="loan",
+        action_module=core_module.root,
     )
     await notification_tool.send_notification_to_user(
         user_id=invitation.new_user_id,
         message=message,
     )
 
-    return RedirectResponse(
-        url=settings.CLIENT_URL
-        + calypsso.get_message_relative_url(
-            message_type=calypsso.TypeMessage.ticket_change_over_success,
-        ),
+    return get_change_over_message_response(
+        message_type=calypsso.TypeMessage.ticket_change_over_success,
+        settings=settings,
+        status_code=303,
     )
 
 
@@ -660,6 +755,26 @@ async def update_event(
         store_id=event.store_id,
         db=db,
     )
+
+    open_datetime = event_update.open_datetime or event.open_datetime
+    # The closing date can be removed with an explicit null
+    close_datetime = (
+        event_update.close_datetime
+        if "close_datetime" in event_update.model_fields_set
+        else event.close_datetime
+    )
+    # Clients send the dates even if they did not change. An event which already has
+    # invalid dates should still be editable, for example to be disabled.
+    are_dates_updated = (open_datetime, close_datetime) != (
+        event.open_datetime,
+        event.close_datetime,
+    )
+    if (
+        are_dates_updated
+        and close_datetime is not None
+        and close_datetime <= open_datetime
+    ):
+        raise HTTPException(400, "The closing date must be after the opening date")
 
     if event_update.open_datetime is not None:
         # We want to update the datetime in the feed
@@ -1256,7 +1371,10 @@ async def get_event_tickets_csv(
     )
     for question in questions:
         question_ids.append(question.id)
-        csv_headers.append(f"Question: {question.question} ({question.price})")
+        header = f"Question: {question.question}"
+        if question.price:
+            header += f" ({question.price / 100:.2f}€)"
+        csv_headers.append(header)
 
     # Write csv_headers
     writer.writerow(csv_headers)
@@ -1304,7 +1422,8 @@ async def get_event_tickets_csv(
         "Content-Disposition": f'attachment; filename="{filename}"',
     }
     return Response(
-        csv_content,
+        # Excel needs the byte order mark to read the file as UTF-8
+        csv_content.encode("utf-8-sig"),
         headers=headers,
         media_type="text/csv; charset=utf-8",
     )

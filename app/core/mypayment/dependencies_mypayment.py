@@ -5,6 +5,7 @@ from app.core.mypayment.coredata_mypayment import MyPaymentBankAccountHolder
 from app.core.mypayment.cruds_mypayment import get_structure_by_id
 from app.core.users.models_users import CoreUser
 from app.dependencies import get_db, is_user
+from app.types.exceptions import CoreDataNotFoundError
 from app.utils.tools import get_core_data
 
 
@@ -13,10 +14,16 @@ async def is_user_bank_account_holder(
     db: AsyncSession = Depends(get_db),
 ) -> CoreUser:
     """Check if the user is a bank account holder."""
-    account_holder = await get_core_data(
-        MyPaymentBankAccountHolder,
-        db=db,
-    )
+    try:
+        account_holder = await get_core_data(
+            MyPaymentBankAccountHolder,
+            db=db,
+        )
+    except CoreDataNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail="No bank account holder is defined",
+        ) from error
     structure = await get_structure_by_id(
         db=db,
         structure_id=account_holder.holder_structure_id,

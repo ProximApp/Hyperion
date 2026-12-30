@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{{ application_name }} - Transfert de billet</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: system-ui, sans-serif;
+        background: #f5f5f5;
+        color: #1f1f1f;
+      }
+      main {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 28rem;
+        margin: 1rem;
+        padding: 2rem;
+        border-radius: 0.75rem;
+        background: #ffffff;
+        text-align: center;
+        overflow-wrap: anywhere;
+      }
+      h1 {
+        font-size: 1.5rem;
+      }
+      button {
+        width: 100%;
+        margin-top: 1rem;
+        padding: 0.875rem;
+        border: 0;
+        border-radius: 0.5rem;
+        background: #1f1f1f;
+        color: #ffffff;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Accepter le billet ?</h1>
+      <p>
+        Un billet pour l'événement <strong>{{ event_name }}</strong> vous est
+        proposé. Si vous l'acceptez, il sera ajouté à votre compte
+        {{ application_name }}.
+      </p>
+      <form method="post">
+        <button type="submit">Accepter le billet</button>
+      </form>
+    </main>
+  </body>
+</html>

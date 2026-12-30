@@ -1,5 +1,6 @@
 import csv
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from io import StringIO
 from typing import Any
@@ -7,7 +8,8 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
-from pytest_mock import MockerFixture
+from pytest_mock import MockerFixture, MockType
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import dependencies
 from app.core.associations.models_associations import CoreAssociation
@@ -16,7 +18,12 @@ from app.core.groups.groups_type import GroupType
 from app.core.memberships import models_memberships
 from app.core.mypayment import models_mypayment
 from app.core.mypayment.types_mypayment import WalletType
-from app.core.tickets import cruds_tickets, models_tickets, utils_tickets
+from app.core.tickets import (
+    cruds_tickets,
+    models_tickets,
+    schemas_tickets,
+    utils_tickets,
+)
 from app.core.tickets.endpoints_tickets import TicketsPermissions
 from app.core.tickets.types_tickets import AnswerType
 from app.core.users import models_users
@@ -1507,13 +1514,202 @@ async def test_ticket_request_change_over(
     assert response.status_code == 204
     generate_token_patch.assert_called()
 
-    response = client.get(
-        "/tickets/user/me/tickets/change-over/accept?token=token",
-        follow_redirects=False,
+    accept_url = "/tickets/user/me/tickets/change-over/accept?token=token"
+
+    # Opening the link, which may be done by a mail scanner, does not accept the transfer
+    for _ in range(2):
+        response = client.get(accept_url, follow_redirects=False)
+        assert response.status_code == 200
+        assert '<form method="post">' in response.text
+        assert seller_can_manage_event_user.email not in response.text
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert await get_ticket_owner(ticket_to_transfer.id) == user.id
+
+    send_notification_patch = mocker.patch(
+        "app.core.tickets.endpoints_tickets.NotificationTool.send_notification_to_user",
     )
 
+    # The button may be clicked twice
+    for _ in range(2):
+        response = client.post(accept_url, follow_redirects=False)
+        assert response.status_code == 303
+        assert "message?type=ticket_change_over_success" in response.headers["location"]
+        assert (
+            await get_ticket_owner(ticket_to_transfer.id)
+            == seller_can_manage_event_user.id
+        )
+    # The previous and the new owner
+    assert send_notification_patch.call_count == 2
+    for call in send_notification_patch.call_args_list:
+        assert call.kwargs["message"].action_module == "tickets"
+
+    response = client.get(accept_url, follow_redirects=False)
     assert response.status_code == 307
     assert "message?type=ticket_change_over_success" in response.headers["location"]
+
+
+async def test_ticket_change_over_confirmation_escapes_the_event_name(
+    client: TestClient,
+):
+    event = await add_event()
+    async with get_TestingSessionLocal()() as db:
+        await cruds_tickets.update_event(
+            event_id=event.id,
+            event_update=schemas_tickets.EventUpdate(name="<script>alert(1)</script>"),
+            db=db,
+        )
+        await db.commit()
+    ticket = models_tickets.Checkout(
+        id=uuid.uuid4(),
+        category_id=event.categories[0].id,
+        session_id=event.sessions[0].id,
+        event_id=event.id,
+        user_id=user.id,
+        price=0,
+        scanned=False,
+        paid=True,
+        expiration=datetime.now(tz=UTC) + timedelta(hours=1),
+        answers=[],
+    )
+    await add_object_to_db(ticket)
+    await add_object_to_db(
+        models_tickets.TicketChangeOverInvitation(
+            ticket_id=ticket.id,
+            new_user_id=seller_can_manage_event_user.id,
+            token="escaped_token",
+        ),
+    )
+
+    response = client.get(
+        "/tickets/user/me/tickets/change-over/accept?token=escaped_token",
+    )
+
+    assert response.status_code == 200
+    assert "<script>" not in response.text
+    assert "&lt;script&gt;" in response.text
+
+
+async def test_ticket_accept_change_over_after_a_new_request(client: TestClient):
+    """The owner sends the ticket to someone else while the page is open"""
+    ticket = await add_ticket()
+    await add_object_to_db(
+        models_tickets.TicketChangeOverInvitation(
+            ticket_id=ticket.id,
+            new_user_id=seller_can_manage_event_user.id,
+            token="replaced_token",
+        ),
+    )
+    accept_url = "/tickets/user/me/tickets/change-over/accept?token=replaced_token"
+    assert client.get(accept_url).status_code == 200
+
+    response = client.post(
+        "/tickets/user/me/tickets/change-over/request",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={"ticket_id": str(ticket.id), "email": "non-existing@etu.ec-lyon.fr"},
+    )
+    assert response.status_code == 204
+
+    response = client.post(accept_url, follow_redirects=False)
+    assert "message?type=ticket_change_over_invalid" in response.headers["location"]
+    assert await get_ticket_owner(ticket.id) == user.id
+
+
+async def accept_change_over_with_concurrent_change(
+    client: TestClient,
+    mocker: MockerFixture,
+    ticket: models_tickets.Checkout,
+    change: Callable[[AsyncSession], Awaitable[None]],
+) -> MockType:
+    """Accept the transfer of the ticket. `change` is committed after the endpoint read the ticket."""
+    get_ticket_by_id = cruds_tickets.get_ticket_by_id
+
+    async def get_ticket_then_change(ticket_id: uuid.UUID, db: AsyncSession):
+        read_ticket = await get_ticket_by_id(ticket_id=ticket_id, db=db)
+        async with get_TestingSessionLocal()() as other_db:
+            await change(other_db)
+            await other_db.commit()
+        return read_ticket
+
+    await add_object_to_db(
+        models_tickets.TicketChangeOverInvitation(
+            ticket_id=ticket.id,
+            new_user_id=seller_can_manage_event_user.id,
+            token=f"token_{ticket.id}",
+        ),
+    )
+    get_ticket_patch = mocker.patch(
+        "app.core.tickets.endpoints_tickets.cruds_tickets.get_ticket_by_id",
+        side_effect=get_ticket_then_change,
+    )
+    send_notification_patch = mocker.patch(
+        "app.core.tickets.endpoints_tickets.NotificationTool.send_notification_to_user",
+    )
+
+    response = client.post(
+        f"/tickets/user/me/tickets/change-over/accept?token=token_{ticket.id}",
+        follow_redirects=False,
+    )
+    get_ticket_patch.assert_called_once()
+    mocker.stop(get_ticket_patch)
+
+    assert "message?type=ticket_change_over_success" in response.headers["location"]
+    assert await get_ticket_owner(ticket.id) == seller_can_manage_event_user.id
+    return send_notification_patch
+
+
+async def test_ticket_accept_change_over_twice_at_the_same_time(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    ticket = await add_ticket()
+
+    async def accept(db: AsyncSession) -> None:
+        await cruds_tickets.change_ticket_owner(
+            ticket_id=ticket.id,
+            previous_user_id=user.id,
+            new_user_id=seller_can_manage_event_user.id,
+            db=db,
+        )
+
+    send_notification_patch = await accept_change_over_with_concurrent_change(
+        client,
+        mocker,
+        ticket,
+        accept,
+    )
+
+    # The other request already sent them
+    send_notification_patch.assert_not_called()
+
+
+async def test_ticket_accept_change_over_during_a_new_request(
+    client: TestClient,
+    mocker: MockerFixture,
+):
+    """The invitation sent by the previous owner must not be usable anymore"""
+    ticket = await add_ticket()
+
+    async def request_another_change_over(db: AsyncSession) -> None:
+        await cruds_tickets.delete_ticket_change_over_invitation(
+            ticket_id=ticket.id,
+            db=db,
+        )
+        await cruds_tickets.create_ticket_change_over_invitation(
+            ticket_id=ticket.id,
+            new_user_id=user.id,
+            token="concurrent_token",
+            db=db,
+        )
+
+    send_notification_patch = await accept_change_over_with_concurrent_change(
+        client,
+        mocker,
+        ticket,
+        request_another_change_over,
+    )
+
+    assert send_notification_patch.call_count == 2
+    assert await get_invitation(ticket.id) is None
 
 
 async def test_ticket_request_change_over_for_scanned_ticket(client: TestClient):
@@ -1535,32 +1731,44 @@ async def test_ticket_request_change_over_for_scanned_ticket(client: TestClient)
 # ticket_accept_change_over
 
 
-async def test_ticket_accept_change_over_for_scanned_ticket(client: TestClient):
+@pytest.mark.parametrize(("method", "status_code"), [("GET", 307), ("POST", 303)])
+async def test_ticket_accept_change_over_for_scanned_ticket(
+    method: str,
+    status_code: int,
+    client: TestClient,
+):
     ticket = await add_ticket(scanned=True)
     await add_object_to_db(
         models_tickets.TicketChangeOverInvitation(
             ticket_id=ticket.id,
             new_user_id=seller_can_manage_event_user.id,
-            token="scanned_ticket_token",
+            token=f"scanned_ticket_token_{method}",
         ),
     )
 
-    response = client.get(
-        "/tickets/user/me/tickets/change-over/accept?token=scanned_ticket_token",
+    response = client.request(
+        method,
+        f"/tickets/user/me/tickets/change-over/accept?token=scanned_ticket_token_{method}",
         follow_redirects=False,
     )
 
-    assert response.status_code == 307
+    assert response.status_code == status_code
     assert "message?type=ticket_change_over_invalid" in response.headers["location"]
     assert await get_ticket_owner(ticket.id) == user.id
 
 
-def test_ticket_accept_change_over_with_invalid_token(client: TestClient):
-    response = client.get(
+@pytest.mark.parametrize(("method", "status_code"), [("GET", 307), ("POST", 303)])
+def test_ticket_accept_change_over_with_invalid_token(
+    method: str,
+    status_code: int,
+    client: TestClient,
+):
+    response = client.request(
+        method,
         "/tickets/user/me/tickets/change-over/accept?token=invalid_token",
         follow_redirects=False,
     )
-    assert response.status_code == 307
+    assert response.status_code == status_code
     assert "message?type=ticket_change_over_invalid" in response.headers["location"]
 
 
@@ -1920,6 +2128,228 @@ def test_update_event_disable(client: TestClient):
     )
     assert open_events_response.status_code == 200
     assert event_id not in {event["id"] for event in open_events_response.json()}
+
+
+def event_payload(**fields: Any) -> dict[str, Any]:
+    return {
+        "store_id": str(store.id),
+        "name": "Test Event",
+        "open_datetime": "2030-01-10T10:00:00Z",
+        "sessions": [{"name": "Session", "start_datetime": "2030-01-20T10:00:00Z"}],
+        "categories": [{"name": "Category", "price": 1000}],
+        "questions": [],
+        **fields,
+    }
+
+
+async def add_event_with_dates(
+    open_datetime: datetime,
+    close_datetime: datetime | None,
+) -> models_tickets.TicketEvent:
+    event = models_tickets.TicketEvent(
+        id=uuid.uuid4(),
+        store_id=store.id,
+        name="Event with dates",
+        open_datetime=open_datetime,
+        close_datetime=close_datetime,
+        quota=10,
+        disabled=False,
+        sessions=[],
+        categories=[],
+        questions=[],
+    )
+    await add_object_to_db(event)
+    return event
+
+
+async def get_event_from_db(event_id: uuid.UUID) -> models_tickets.TicketEvent:
+    async with get_TestingSessionLocal()() as db:
+        event = await db.get(models_tickets.TicketEvent, event_id)
+        assert event is not None
+        return event
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"name": ""},
+        {"name": "  "},
+        {"quota": -1},
+        {"close_datetime": "2030-01-10T10:00:00Z"},
+        {"close_datetime": "2030-01-09T10:00:00Z"},
+        # Dates without and with a timezone can not be compared
+        {"close_datetime": "2030-01-11T10:00:00"},
+        {"sessions": [{"name": " ", "start_datetime": "2030-01-20T10:00:00Z"}]},
+        {
+            "sessions": [
+                {"name": "S", "start_datetime": "2030-01-20T10:00:00Z", "quota": -1},
+            ],
+        },
+        {"categories": [{"name": "", "price": 1000}]},
+        {"categories": [{"name": "C", "price": 1000, "quota": -1}]},
+        {"questions": [{"question": "", "answer_type": "text", "required": False}]},
+    ],
+)
+def test_create_event_with_invalid_fields(fields: dict[str, Any], client: TestClient):
+    response = client.post(
+        "/tickets/admin/events/",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=event_payload(**fields),
+    )
+    assert response.status_code == 422
+
+
+def test_create_event_with_null_quota_and_spaces_in_name(client: TestClient):
+    response = client.post(
+        "/tickets/admin/events/",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=event_payload(name=" Gala ", quota=0),
+    )
+    assert response.status_code == 201
+    assert response.json()["name"] == "Gala"
+    assert response.json()["quota"] == 0
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"name": " "},
+        {"name": None},
+        {"open_datetime": None},
+        {"disabled": None},
+        {"quota": -1},
+        {"open_datetime": "2030-01-10T10:00:00"},
+    ],
+)
+async def test_update_event_with_invalid_fields(
+    fields: dict[str, Any],
+    client: TestClient,
+):
+    response = client.patch(
+        f"/tickets/admin/events/{global_event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=fields,
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"open_datetime": "2030-01-20T10:00:00Z"},
+        {"close_datetime": "2030-01-10T10:00:00Z"},
+        {
+            "open_datetime": "2030-01-12T10:00:00Z",
+            "close_datetime": "2030-01-11T10:00:00Z",
+        },
+    ],
+)
+async def test_update_event_with_reversed_dates(
+    fields: dict[str, Any],
+    client: TestClient,
+):
+    open_datetime = datetime(2030, 1, 10, 10, tzinfo=UTC)
+    event = await add_event_with_dates(
+        open_datetime,
+        datetime(2030, 1, 20, 10, tzinfo=UTC),
+    )
+
+    response = client.patch(
+        f"/tickets/admin/events/{event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=fields,
+    )
+
+    assert response.status_code == 400
+    assert (
+        response.json()["detail"] == "The closing date must be after the opening date"
+    )
+    assert (await get_event_from_db(event.id)).open_datetime == open_datetime
+
+
+async def test_update_event_removes_closing_date_and_quota(client: TestClient):
+    event = await add_event_with_dates(
+        datetime(2030, 1, 10, 10, tzinfo=UTC),
+        datetime(2030, 1, 20, 10, tzinfo=UTC),
+    )
+
+    response = client.patch(
+        f"/tickets/admin/events/{event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json={
+            "open_datetime": "2030-01-25T10:00:00Z",
+            "close_datetime": None,
+            "quota": None,
+        },
+    )
+
+    assert response.status_code == 204
+    updated_event = await get_event_from_db(event.id)
+    assert updated_event.close_datetime is None
+    assert updated_event.quota is None
+
+
+async def test_update_event_which_already_has_reversed_dates(client: TestClient):
+    """The application always sends the dates, even to disable an event"""
+    event = await add_event_with_dates(
+        datetime(2030, 1, 20, 10, tzinfo=UTC),
+        datetime(2030, 1, 10, 10, tzinfo=UTC),
+    )
+
+    response = client.patch(
+        f"/tickets/admin/events/{event.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json={
+            "open_datetime": "2030-01-20T10:00:00Z",
+            "close_datetime": "2030-01-10T10:00:00Z",
+            "disabled": True,
+        },
+    )
+
+    assert response.status_code == 204
+    assert (await get_event_from_db(event.id)).disabled
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"name": ""}, {"name": None}, {"quota": -1}, {"start_datetime": None}],
+)
+def test_update_session_with_invalid_fields(fields: dict[str, Any], client: TestClient):
+    response = client.patch(
+        f"/tickets/admin/events/{global_event.id}/sessions/{event_session.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=fields,
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"name": ""}, {"name": None}, {"quota": -1}, {"price": None}],
+)
+def test_update_category_with_invalid_fields(
+    fields: dict[str, Any],
+    client: TestClient,
+):
+    response = client.patch(
+        f"/tickets/admin/events/{global_event.id}/categories/{event_category.id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=fields,
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("fields", [{"question": " "}, {"question": None}])
+def test_update_question_with_invalid_fields(
+    fields: dict[str, Any],
+    client: TestClient,
+):
+    response = client.patch(
+        f"/tickets/admin/events/{global_event.id}/questions/{global_event_optionnal_question_id}",
+        headers={"Authorization": f"Bearer {seller_can_manage_event_user_token}"},
+        json=fields,
+    )
+    assert response.status_code == 422
 
 
 # create_session
@@ -2829,7 +3259,7 @@ async def test_get_event_tickets_csv_escapes_formulas(client: TestClient):
     event = await add_event(
         questions=[
             (AnswerType.TEXT, None, False, False),
-            (AnswerType.NUMBER, None, False, False),
+            (AnswerType.NUMBER, 150, False, False),
         ],
     )
     buyer = await create_user_with_groups(groups=[], name="@name", firstname="+name")
@@ -2863,7 +3293,17 @@ async def test_get_event_tickets_csv_escapes_formulas(client: TestClient):
     )
 
     assert response.status_code == 200
-    headers, row = csv.reader(StringIO(response.text), delimiter=";")
+    # The byte order mark allows Excel to read the file as UTF-8
+    assert response.content.startswith(b"\xef\xbb\xbf")
+    headers, row = csv.reader(
+        StringIO(response.content.decode("utf-8-sig")),
+        delimiter=";",
+    )
+    assert headers[0] == "Ticket ID"
+    assert sorted(headers[-2:]) == [
+        "Question: Test Question",
+        "Question: Test Question (1.50€)",
+    ]
     ticket = dict(zip(headers, row, strict=False))
     assert ticket["User Name"] == "'@name"
     assert ticket["User Firstname"] == "'+name"

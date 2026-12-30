@@ -4,12 +4,14 @@ from datetime import UTC, datetime, timedelta
 from io import StringIO
 from uuid import UUID, uuid4
 
+import pytest
 import pytest_asyncio
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
+from fastapi import Response
 from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,6 +46,7 @@ from app.core.mypayment.utils_mypayment import (
 )
 from app.core.permissions import models_permissions
 from app.core.users import models_users
+from app.types.exceptions import CoreDataNotFoundError
 from app.types.module import Module
 from tests.commons import (
     add_coredata_to_db,
@@ -1123,6 +1126,36 @@ async def test_create_store_with_name_already_exist(client: TestClient):
     )
 
 
+@pytest.mark.parametrize("can_manage_events", [True, False])
+async def test_get_user_stores_returns_event_management_right(
+    can_manage_events: bool,
+    client: TestClient,
+):
+    seller_user = await create_user_with_groups(groups=[])
+    await add_object_to_db(
+        models_mypayment.Seller(
+            user_id=seller_user.id,
+            store_id=store.id,
+            can_bank=False,
+            can_see_history=False,
+            can_cancel=False,
+            can_manage_sellers=False,
+            can_manage_events=can_manage_events,
+        ),
+    )
+
+    response = client.get(
+        "/mypayment/users/me/stores",
+        headers={"Authorization": f"Bearer {create_api_access_token(seller_user)}"},
+    )
+
+    assert response.status_code == 200
+    [user_store] = response.json()
+    assert user_store["id"] == str(store.id)
+    assert user_store["can_manage_events"] is can_manage_events
+    assert user_store["can_manage_sellers"] is False
+
+
 async def test_get_store_history_for_non_existing_store(client: TestClient):
     response = client.get(
         f"/mypayment/stores/{uuid4()}/history",
@@ -1546,6 +1579,27 @@ async def test_update_store(client: TestClient):
         json={
             "name": "Test Store Updated",
         },
+    )
+    assert response.status_code == 204
+
+
+async def test_update_store_with_name_already_used(client: TestClient):
+    response = client.patch(
+        f"/mypayment/stores/{store2.id}",
+        headers={"Authorization": f"Bearer {structure_manager_user_token}"},
+        json={"name": store.name},
+    )
+    assert response.status_code == 400
+    assert (
+        response.json()["detail"]
+        == "Store with this name already exists in this structure"
+    )
+
+    # Clients send the name even if it did not change
+    response = client.patch(
+        f"/mypayment/stores/{store2.id}",
+        headers={"Authorization": f"Bearer {structure_manager_user_token}"},
+        json={"name": store2.name},
     )
     assert response.status_code == 204
 
@@ -3363,6 +3417,64 @@ async def test_cancel_transaction(
         )
     assert transaction_after_cancel is not None
     assert transaction_after_cancel.status == TransactionStatus.CANCELED
+
+
+@pytest.fixture
+def without_bank_account_holder(mocker: MockerFixture) -> None:
+    for module in ("dependencies_mypayment", "endpoints_mypayment"):
+        mocker.patch(
+            f"app.core.mypayment.{module}.get_core_data",
+            side_effect=CoreDataNotFoundError,
+        )
+
+
+@pytest.mark.parametrize(
+    ("method", "url"),
+    [
+        ("GET", "/mypayment/bank-account-holder"),
+        ("GET", "/mypayment/invoices"),
+        ("POST", "/mypayment/invoices/structures/{structure_id}"),
+        ("PATCH", "/mypayment/invoices/{invoice_id}/paid?paid=true"),
+        ("DELETE", "/mypayment/invoices/{invoice_id}"),
+    ],
+)
+def test_invoices_without_bank_account_holder(
+    method: str,
+    url: str,
+    without_bank_account_holder: None,
+    client: TestClient,
+):
+    response = client.request(
+        method,
+        url.format(structure_id=structure.id, invoice_id=invoice1.id),
+        headers={"Authorization": f"Bearer {structure_manager_user_token}"},
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "No bank account holder is defined"
+
+
+def test_download_invoice_without_bank_account_holder(
+    without_bank_account_holder: None,
+    mocker: MockerFixture,
+    client: TestClient,
+):
+    mocker.patch(
+        "app.core.mypayment.endpoints_mypayment.get_file_from_data",
+        return_value=Response("invoice"),
+    )
+
+    response = client.get(
+        f"/mypayment/invoices/{invoice1.id}",
+        headers={"Authorization": f"Bearer {structure_manager_user_token}"},
+    )
+    assert response.status_code == 200
+    assert response.text == "invoice"
+
+    response = client.get(
+        f"/mypayment/invoices/{invoice1.id}",
+        headers={"Authorization": f"Bearer {structure2_manager_user_token}"},
+    )
+    assert response.status_code == 404
 
 
 async def test_get_invoices_as_random_user(client: TestClient):

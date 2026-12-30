@@ -3,11 +3,13 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import (
+    AwareDatetime,
     BaseModel,
     EmailStr,
     Field,
     NonNegativeInt,
     field_validator,
+    model_validator,
 )
 
 from app.core.mypayment.types_mypayment import RequestType
@@ -42,17 +44,21 @@ class SessionAdmin(SessionComplete):
 
 
 class SessionCreate(BaseModel):
-    name: str
-    start_datetime: datetime
+    name: validators.NonEmptyStr
+    start_datetime: AwareDatetime
 
-    quota: int | None = None
+    quota: NonNegativeInt | None = None
 
 
 class SessionUpdate(BaseModel):
-    name: str | None = None
-    start_datetime: datetime | None = None
-    quota: int | None = None
+    name: validators.NonEmptyStr | None = None
+    start_datetime: AwareDatetime | None = None
+    quota: NonNegativeInt | None = None
     disabled: bool | None = None
+
+    _not_null = field_validator("name", "start_datetime", "disabled")(
+        validators.not_null,
+    )
 
 
 class Category(BaseModel):
@@ -82,9 +88,9 @@ class CategoryAdmin(CategoryComplete):
 
 
 class CategoryCreate(BaseModel):
-    name: str
+    name: validators.NonEmptyStr
     price: int
-    quota: int | None = None
+    quota: NonNegativeInt | None = None
     required_membership: UUID | None = None
 
     @field_validator("price")
@@ -95,12 +101,16 @@ class CategoryCreate(BaseModel):
 
 
 class CategoryUpdate(BaseModel):
-    name: str | None = None
+    name: validators.NonEmptyStr | None = None
     # price can not be updated if there are already checkouts or tickets for this category
     price: int | None = None
-    quota: int | None = None
+    quota: NonNegativeInt | None = None
     required_membership: UUID | None = None
     disabled: bool | None = None
+
+    _not_null = field_validator("name", "price", "disabled")(
+        validators.not_null,
+    )
 
     @field_validator("price")
     def null_or_greater_than_one_euro(cls, v: int | None) -> int | None:
@@ -128,20 +138,24 @@ class QuestionAdmin(Question):
 
 
 class QuestionCreate(BaseModel):
-    question: str
+    question: validators.NonEmptyStr
     answer_type: AnswerType
     price: NonNegativeInt | None = None
     required: bool
 
 
 class QuestionUpdate(BaseModel):
-    question: str | None = None
+    question: validators.NonEmptyStr | None = None
     # answer_type can not be updated if there are already answers for this question
     answer_type: AnswerType | None = None
     # price can not be updated if there are already answers for this question
     price: NonNegativeInt | None = None
     required: bool | None = None
     disabled: bool | None = None
+
+    _not_null = field_validator("question", "answer_type", "required", "disabled")(
+        validators.not_null,
+    )
 
 
 class EventSimple(BaseModel):
@@ -185,21 +199,34 @@ class EventAdmin(EventWithoutSessionsAndCategories):
 
 class EventCreate(BaseModel):
     store_id: UUID
-    name: str
-    quota: int | None = None
-    open_datetime: datetime
-    close_datetime: datetime | None = None
+    name: validators.NonEmptyStr
+    quota: NonNegativeInt | None = None
+    open_datetime: AwareDatetime
+    close_datetime: AwareDatetime | None = None
     sessions: list[SessionCreate]
     categories: list[CategoryCreate]
     questions: list[QuestionCreate]
 
+    @model_validator(mode="after")
+    def check_dates(self) -> "EventCreate":
+        if (
+            self.close_datetime is not None
+            and self.close_datetime <= self.open_datetime
+        ):
+            raise ValueError("The closing date must be after the opening date")  # noqa: TRY003
+        return self
+
 
 class EventUpdate(BaseModel):
-    name: str | None = None
-    quota: int | None = None
-    open_datetime: datetime | None = None
-    close_datetime: datetime | None = None
+    name: validators.NonEmptyStr | None = None
+    quota: NonNegativeInt | None = None
+    open_datetime: AwareDatetime | None = None
+    close_datetime: AwareDatetime | None = None
     disabled: bool | None = None
+
+    _not_null = field_validator("name", "open_datetime", "disabled")(
+        validators.not_null,
+    )
 
 
 class AnswerValue(BaseModel):
