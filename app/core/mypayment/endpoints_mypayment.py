@@ -24,8 +24,8 @@ from app.core.associations import cruds_associations
 from app.core.auth import schemas_auth
 from app.core.auth.dependencies_auth import (
     get_token_with_scopes,
-    is_user_admin_token,
     is_user_token,
+    is_user_token_admin,
     is_user_token_allowed_to,
 )
 from app.core.checkout import schemas_checkout
@@ -170,7 +170,7 @@ async def get_bank_account_holder(
 async def set_bank_account_holder(
     bank_account_info: MyPaymentBankAccountHolder,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
 ):
     """Set the bank account holder information."""
 
@@ -219,7 +219,7 @@ async def get_structures(
 async def create_structure(
     structure: schemas_mypayment.StructureBase,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
 ):
     """
     Create a new structure.
@@ -280,7 +280,7 @@ async def update_structure(
     structure_id: UUID,
     structure_update: schemas_mypayment.StructureUpdate,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
 ):
     """
     Update a structure.
@@ -319,7 +319,7 @@ async def update_structure(
 async def delete_structure(
     structure_id: UUID,
     db: AsyncSession = Depends(get_db),
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
 ):
     """
     Delete a structure. Only structures without stores can be deleted.

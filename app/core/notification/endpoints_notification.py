@@ -5,7 +5,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import schemas_auth
-from app.core.auth.dependencies_auth import is_user_admin_token, is_user_token
+from app.core.auth.dependencies_auth import is_user_token, is_user_token_admin
 from app.core.groups.groups_type import AccountType, GroupType
 from app.core.notification import (
     cruds_notification,
@@ -227,7 +227,7 @@ async def get_topics(
 )
 async def send_notification(
     notification_request: schemas_notification.GroupNotificationRequest,
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
     notification_tool: NotificationTool = Depends(get_notification_tool),
 ):
     """
@@ -252,7 +252,7 @@ async def send_notification(
 )
 async def send_test_notification(
     user_id: str | None = None,
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
     notification_tool: NotificationTool = Depends(get_notification_tool),
 ):
     """
@@ -277,7 +277,7 @@ async def send_test_notification(
 )
 async def send_test_future_notification(
     user_id: str | None = None,
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
     notification_tool: NotificationTool = Depends(get_notification_tool),
     scheduler: Scheduler = Depends(get_scheduler),
 ):
@@ -305,7 +305,7 @@ async def send_test_future_notification(
     status_code=204,
 )
 async def send_test_notification_topic(
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
     notification_tool: NotificationTool = Depends(get_notification_tool),
 ):
     """
@@ -329,7 +329,7 @@ async def send_test_notification_topic(
     status_code=204,
 )
 async def send_test_future_notification_topic(
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
     notification_tool: NotificationTool = Depends(get_notification_tool),
     scheduler: Scheduler = Depends(get_scheduler),
 ):
@@ -359,7 +359,7 @@ async def send_test_future_notification_topic(
 )
 async def get_devices(
     user_id: str | None = None,
-    token: schemas_auth.FunctionalTokenData = Depends(is_user_admin_token()),
+    token: schemas_auth.FunctionalTokenData = Depends(is_user_token_admin()),
     db: AsyncSession = Depends(get_db),
 ):
     """
