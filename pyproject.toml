@@ -207,3 +207,6 @@ all = "error"
 missing-override-decorator = "ignore"
 dynamic-function-decorator-return = "ignore"
 deprecated = "warn"
+
+[tool.ty.terminal]
+error-on-warning = false
