@@ -23,7 +23,6 @@ from app.modules.raid import coredata_raid, cruds_raid, models_raid, schemas_rai
 from app.modules.raid.raid_type import (
     DocumentType,
     DocumentValidation,
-    Situation,
     Size,
 )
 from app.modules.raid.utils.utils_raid import (
