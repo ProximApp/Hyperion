@@ -96,7 +96,7 @@ async def get_sports(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.Sport]:
@@ -113,7 +113,7 @@ async def create_sport(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
 ) -> schemas_sport_competition.Sport:
@@ -138,7 +138,7 @@ async def edit_sport(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
 ) -> None:
@@ -171,7 +171,7 @@ async def delete_sport(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
 ) -> None:
@@ -201,7 +201,7 @@ async def get_editions(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.CompetitionEdition]:
@@ -216,7 +216,7 @@ async def get_active_edition(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> schemas_sport_competition.CompetitionEdition | None:
@@ -237,7 +237,7 @@ async def create_edition(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
 ) -> schemas_sport_competition.CompetitionEdition:
@@ -264,7 +264,7 @@ async def activate_edition(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
 ) -> None:
@@ -290,7 +290,7 @@ async def enable_inscription(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     enable: bool = Body(),
@@ -323,7 +323,7 @@ async def edit_edition(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
 ) -> None:
@@ -351,7 +351,7 @@ async def get_competition_users(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.CompetitionUser]:
@@ -373,7 +373,7 @@ async def get_competition_users_by_school(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.CompetitionUser]:
@@ -398,7 +398,7 @@ async def get_current_user_competition(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> schemas_sport_competition.CompetitionUser:
@@ -428,7 +428,7 @@ async def get_competition_user(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
 ) -> schemas_sport_competition.CompetitionUser:
@@ -458,7 +458,7 @@ async def create_competition_user(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> schemas_sport_competition.CompetitionUserSimple:
@@ -524,7 +524,7 @@ async def edit_current_user_competition(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> None:
@@ -606,7 +606,7 @@ async def edit_competition_user(
     ),
     current_token: schemas_auth.TokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
 ) -> None:
@@ -810,7 +810,7 @@ async def delete_competition_user(
     ),
     user: schemas_sport_competition.CompetitionUser = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
 ) -> None:
@@ -877,7 +877,7 @@ async def get_group_members(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -902,7 +902,7 @@ async def get_current_user_groups(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -929,7 +929,7 @@ async def get_user_groups(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -963,7 +963,7 @@ async def add_user_to_group(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1004,7 +1004,7 @@ async def remove_user_from_group(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1044,7 +1044,7 @@ async def get_schools(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.SchoolExtension]:
@@ -1063,7 +1063,7 @@ async def get_school(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> schemas_sport_competition.SchoolExtension:
@@ -1086,7 +1086,7 @@ async def create_school_extension(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
 ) -> schemas_sport_competition.SchoolExtensionBase:
@@ -1116,7 +1116,7 @@ async def edit_school_extension(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1141,7 +1141,7 @@ async def delete_school_extension(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1212,7 +1212,7 @@ async def create_school_general_quota(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1263,7 +1263,7 @@ async def edit_school_general_quota(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1307,7 +1307,7 @@ async def get_quotas_for_sport(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1339,7 +1339,7 @@ async def get_quotas_for_school(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.SchoolSportQuota]:
@@ -1367,7 +1367,7 @@ async def create_sport_quota(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1415,7 +1415,7 @@ async def edit_sport_quota(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1452,7 +1452,7 @@ async def delete_sport_quota(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1494,7 +1494,7 @@ async def get_product_quotas_for_school(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.SchoolProductQuota]:
@@ -1520,7 +1520,7 @@ async def get_product_quotas_for_product(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1550,7 +1550,7 @@ async def create_product_quota(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1600,7 +1600,7 @@ async def edit_product_quota(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1635,7 +1635,7 @@ async def delete_product_quota(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1671,7 +1671,7 @@ async def get_teams(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1689,7 +1689,7 @@ async def get_current_user_team_as_captain(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1718,7 +1718,7 @@ async def get_teams_for_sport(
     db: AsyncSession = Depends(get_db),
     user: schemas_sport_competition.CompetitionUser = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -1750,7 +1750,7 @@ async def get_teams_for_school(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.TeamComplete]:
@@ -1780,7 +1780,7 @@ async def get_sport_teams_for_school_and_sport(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.TeamComplete]:
@@ -1817,7 +1817,7 @@ async def create_team(
     ),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> schemas_sport_competition.Team:
@@ -1912,7 +1912,7 @@ async def edit_team(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> None:
@@ -1994,7 +1994,7 @@ async def delete_team(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2044,7 +2044,7 @@ async def get_current_user_participant(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2073,7 +2073,7 @@ async def get_participants_for_sport(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2102,7 +2102,7 @@ async def get_participants_for_school(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2139,7 +2139,7 @@ async def download_participant_certificate(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2342,7 +2342,7 @@ async def upload_participant_certificate(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2394,7 +2394,7 @@ async def mark_participant_license_as_valid(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2430,7 +2430,7 @@ async def withdraw_from_sport(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2566,7 +2566,7 @@ async def delete_participant_certificate_file(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2610,7 +2610,7 @@ async def get_all_locations(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2632,7 +2632,7 @@ async def get_location_by_id(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2675,7 +2675,7 @@ async def create_location(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2714,7 +2714,7 @@ async def edit_location(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2755,7 +2755,7 @@ async def delete_location(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -2799,7 +2799,7 @@ async def get_all_matches_for_edition(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.MatchComplete]:
@@ -2821,7 +2821,7 @@ async def get_matches_for_sport_and_edition(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.MatchComplete]:
@@ -2850,7 +2850,7 @@ async def get_matches_for_school_sport_and_edition(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
 ) -> list[schemas_sport_competition.MatchComplete]:
@@ -3041,7 +3041,7 @@ async def get_global_podiums(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3064,7 +3064,7 @@ async def get_sport_podiums(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3092,7 +3092,7 @@ async def get_pompom_podiums(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3115,7 +3115,7 @@ async def get_school_podiums(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3285,7 +3285,7 @@ async def get_all_products(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3308,7 +3308,7 @@ async def create_product(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3342,7 +3342,7 @@ async def update_product(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3380,7 +3380,7 @@ async def delete_product(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3472,7 +3472,7 @@ async def create_product_variant(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3524,7 +3524,7 @@ async def update_product_variant(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3572,7 +3572,7 @@ async def delete_product_variant(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3668,7 +3668,7 @@ async def get_purchases_by_user_id(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3696,7 +3696,7 @@ async def get_my_purchases(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3716,7 +3716,7 @@ async def create_purchase(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3819,7 +3819,7 @@ async def create_user_purchase(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3910,7 +3910,7 @@ async def update_user_purchase(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -3952,7 +3952,7 @@ async def delete_purchase(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4014,7 +4014,7 @@ async def delete_user_purchase(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4113,7 +4113,7 @@ async def get_payments_by_user_id(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4175,7 +4175,7 @@ async def create_payment(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4237,7 +4237,7 @@ async def delete_payment(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4299,7 +4299,7 @@ async def get_payment_url(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.access_sport_competition]
+            [SportCompetitionPermissions.access_sport_competition],
         ),
     ),
     checkout_tool: CheckoutTool = Depends(
@@ -4421,7 +4421,7 @@ async def create_volunteer_shift(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4466,7 +4466,7 @@ async def update_volunteer_shift(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4504,7 +4504,7 @@ async def delete_volunteer_shift(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4645,7 +4645,7 @@ async def export_competition_users_data(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4720,7 +4720,7 @@ async def export_school_competition_users_data(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4800,7 +4800,7 @@ async def export_participants_captains_data(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4861,7 +4861,7 @@ async def export_school_quotas_data(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4932,7 +4932,7 @@ async def export_sport_quotas_data(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
@@ -4991,7 +4991,7 @@ async def export_sport_participants_data(
     db: AsyncSession = Depends(get_db),
     token: schemas_auth.FunctionalTokenData = Depends(
         is_user_token_allowed_to(
-            [SportCompetitionPermissions.manage_sport_competition]
+            [SportCompetitionPermissions.manage_sport_competition],
         ),
     ),
     edition: schemas_sport_competition.CompetitionEdition = Depends(
